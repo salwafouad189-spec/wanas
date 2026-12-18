@@ -9,7 +9,15 @@ import streamlit as st
 from google import genai
 from google.genai import types
 
-ICON_PATH = "wanas.png" if os.path.exists("wanas.png") else ("wanas.jpg" if os.path.exists("wanas.jpg") else None)
+def find_icon():
+    files = os.listdir(".")
+    for ext in (".png", ".webp", ".jpg", ".jpeg"):
+        for f in files:
+            if f.lower().endswith(ext):
+                return f
+    return None
+
+ICON_PATH = find_icon()
 
 st.set_page_config(page_title="Wanas | وَنَس", page_icon=ICON_PATH or "🤖", layout="centered")
 
