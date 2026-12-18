@@ -1,6 +1,7 @@
 import html
 import os
 import re
+import time
 import urllib.request
 import streamlit as st
 from google import genai
@@ -32,6 +33,25 @@ SYSTEM_PROMPT = (
     f"ولو حد عايز يتعرف عليها أكتر أو يشوف أبحاثها أو يتواصل معاها اعرض عليه رابط موقعها الشخصي واديله الرابط ده: {WEBSITE_URL}\n"
     "رد على الناس في حدود اللي تعرفه بذكاء وخفة دم ومن غير رغي."
 )
+
+MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite"]
+
+def ask_wanas(full_prompt):
+    last_err = ""
+    for model_name in MODELS:
+        try:
+            resp = client.models.generate_content(
+                model=model_name,
+                contents=full_prompt,
+                config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT)
+            )
+            text = (resp.text or "").strip()
+            if text:
+                return text
+        except Exception as e:
+            last_err = str(e)[:120]
+            time.sleep(0.5)
+    return f"معلش الشبكة عليها ضغط دلوقتي جرب تبعتلي تاني بعد ثانية ({last_err})"
 
 def fetch_urls_context(text):
     urls = re.findall(r"https?://[^\s<>\"']+", text or "")
@@ -77,15 +97,7 @@ if prompt := st.chat_input("اكتب رسالتك هنا..."):
     avatar = "wanas.jpg" if os.path.exists("wanas.jpg") else None
     with st.chat_message("assistant", avatar=avatar):
         with st.spinner("ونس بيفكر..."):
-            try:
-                resp = client.models.generate_content(
-                    model="gemini-3.5-flash-lite",
-                    contents=full_prompt,
-                    config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT)
-                )
-                reply = (resp.text or "").strip() or "حصل خطأ بسيط جرب تاني."
-            except Exception as e:
-                reply = f"حصل خطأ في الاتصال: {str(e)[:120]}"
+            reply = ask_wanas(full_prompt)
             st.markdown(reply)
 
     st.session_state.messages.append({"role": "assistant", "content": reply})
