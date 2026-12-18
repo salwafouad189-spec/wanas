@@ -9,7 +9,9 @@ import streamlit as st
 from google import genai
 from google.genai import types
 
-st.set_page_config(page_title="Wanas | وَنَس", page_icon="wanas.jpg" if os.path.exists("wanas.jpg") else "🤖", layout="centered")
+ICON_PATH = "wanas.png" if os.path.exists("wanas.png") else ("wanas.jpg" if os.path.exists("wanas.jpg") else None)
+
+st.set_page_config(page_title="Wanas | وَنَس", page_icon=ICON_PATH or "🤖", layout="centered")
 
 API_KEY = st.secrets.get("GEMINI_API_KEY", os.environ.get("GEMINI_API_KEY", ""))
 if not API_KEY:
@@ -67,7 +69,8 @@ def get_first_voice_audio():
         data=payload,
         headers={
             "Authorization": f"Bearer {FISH_API_KEY}",
-            "Content-Type": "application/json"
+            "Content-Type": "application/json",
+            "model": "s3-pro-free"
         },
         method="POST"
     )
@@ -117,8 +120,8 @@ def fetch_urls_context(text):
 
 col1, col2 = st.columns([1, 4], vertical_alignment="center")
 with col1:
-    if os.path.exists("wanas.jpg"):
-        st.image("wanas.jpg", width=110)
+    if ICON_PATH:
+        st.image(ICON_PATH, width=110)
 with col2:
     st.title("Wanas | وَنَس")
     st.caption("مساعد د. سلوى فؤاد")
@@ -127,7 +130,7 @@ if "messages" not in st.session_state:
     st.session_state.messages = []
 
 for msg in st.session_state.messages:
-    avatar = "wanas.jpg" if msg["role"] == "assistant" and os.path.exists("wanas.jpg") else None
+    avatar = ICON_PATH if msg["role"] == "assistant" else None
     with st.chat_message(msg["role"], avatar=avatar):
         st.markdown(msg["content"])
         if msg.get("audio"):
@@ -138,7 +141,7 @@ if prompt := st.chat_input("اكتب رسالتك هنا..."):
     with st.chat_message("user"):
         st.markdown(prompt)
 
-    avatar = "wanas.jpg" if os.path.exists("wanas.jpg") else None
+    avatar = ICON_PATH
     is_first_reply = len(st.session_state.messages) == 1
 
     with st.chat_message("assistant", avatar=avatar):
