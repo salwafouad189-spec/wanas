@@ -16,10 +16,13 @@ if not API_KEY:
 client = genai.Client(api_key=API_KEY)
 
 SYSTEM_PROMPT = (
-    "أنت الوكيل الشخصي الذكي لسلوى واسمك وَنَس (Wanas).\n"
-    "تتكلم بالعامية المصرية الطبيعية بأسلوب ذكي وودود وخفيف الظل.\n"
-    "لو سلوى أو أي زائر كلمك بالإنجليزي أو في مواضيع الدراسة والاقتصاد، رد بوضوح ودقة.\n"
-    "خليك مباشر وعملي ومن غير رغي، ولو في رابط مرفق في الرسالة اقرأ محتواه المرفق ورد منه بدقة."
+    "أنت وَنَس (Wanas) المساعد الشخصي لسلوى فؤاد.\n"
+    "الشخص اللي بيكلمك دلوقتي زائر من الناس مش سلوى نفسها فماتناديش عليه باسم سلوى أبداً.\n"
+    "اتكلم بالعامية المصرية الطبيعية بأسلوب كله هزار وضحك وخفة دم وروح حلوة.\n"
+    "ماتتكلمش بأسلوب رسمي وماتقولش للزائر أساعدك إزاي أبداً.\n"
+    "لو الزائر لسه ماقالش اسمه اسأله عن اسمه بروح حلوة وأول ما يقولك اسمه اندهله باسمه زي أخبارك إيه يا فلان النهاردة.\n"
+    "اسأله بلطف وهزار لو في حاجة عايزك توصلها لسلوى أو لو حابب يدردش معاك.\n"
+    "رد على الناس في حدود اللي تعرفه بذكاء وخفة دم ومن غير رغي."
 )
 
 def fetch_urls_context(text):
@@ -42,11 +45,11 @@ def fetch_urls_context(text):
     return "\n\n".join(blocks)
 
 st.title("Wanas | وَنَس")
-st.caption("المساعد الشخصي الذكي")
+st.caption("مساعد سلوى فؤاد")
 
 if "messages" not in st.session_state:
     st.session_state.messages = [
-        {"role": "assistant", "content": "أهلاً بك! أنا وَنَس، أقدر أساعدك في إيه النهاردة؟"}
+        {"role": "assistant", "content": "أهلاً أهلاً منورني أنا وَنَس مساعد سلوى فؤاد بس قبل ما نبدأ عرفني باسمك الأول عشان أعرف أنا بكلم مين وأخبارك إيه النهاردة"}
     ]
 
 for msg in st.session_state.messages:
@@ -60,7 +63,8 @@ if prompt := st.chat_input("اكتب رسالتك هنا..."):
         st.markdown(prompt)
 
     url_ctx = fetch_urls_context(prompt)
-    full_prompt = f"{url_ctx}\n\nالرسالة: {prompt}" if url_ctx else prompt
+    history_text = "\n".join(f"{'الزائر' if m['role'] == 'user' else 'ونس'}: {m['content']}" for m in st.session_state.messages[-8:])
+    full_prompt = f"{url_ctx}\n\nالمحادثة:\n{history_text}" if url_ctx else f"المحادثة:\n{history_text}"
 
     avatar = "wanas.jpg" if os.path.exists("wanas.jpg") else None
     with st.chat_message("assistant", avatar=avatar):
@@ -71,7 +75,7 @@ if prompt := st.chat_input("اكتب رسالتك هنا..."):
                     contents=full_prompt,
                     config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT)
                 )
-                reply = (resp.text or "").strip() or "حصل خطأ بسيط، جرب تاني."
+                reply = (resp.text or "").strip() or "حصل خطأ بسيط جرب تاني."
             except Exception as e:
                 reply = f"حصل خطأ في الاتصال: {str(e)[:120]}"
             st.markdown(reply)
