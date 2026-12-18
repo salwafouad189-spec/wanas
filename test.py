@@ -1,4 +1,5 @@
 import html
+import json
 import os
 import re
 import time
@@ -7,16 +8,28 @@ import streamlit as st
 from google import genai
 from google.genai import types
 
-st.set_page_config(page_title="Wanas - ونس", page_icon="wanas.jpg" if os.path.exists("wanas.jpg") else "🤖", layout="centered")
+st.set_page_config(page_title="Wanas | وَنَس", page_icon="wanas.jpg" if os.path.exists("wanas.jpg") else "🤖", layout="centered")
 
 API_KEY = st.secrets.get("GEMINI_API_KEY", os.environ.get("GEMINI_API_KEY", ""))
 if not API_KEY:
     st.error("مفتاح GEMINI_API_KEY مش متضاف في إعدادات Secrets.")
     st.stop()
 
+FISH_API_KEY = st.secrets.get("FISH_API_KEY", os.environ.get("FISH_API_KEY", ""))
+FISH_VOICE_ID = "340b7432a9f64685b4c6366d0c4272a8"
+
 client = genai.Client(api_key=API_KEY)
 
 WEBSITE_URL = "https://sites.google.com/view/salwafouad/home"
+
+FIRST_VOICE_REPLY = (
+    "أهلا أهلا بحضرتك نورت الدنيا كلها أنا وَنَس المساعد الصغير بتاع دكتورة سلوى فؤاد "
+    "بس خلي بالك أنا صحيح صغير بس شاطر جدا وبعرف أتكلم عربي وإنجليزي كمان يعني ما يغركش سني "
+    "دكتورة سلوى دايما مشغولة بالمذاكرة والأبحاث بتاعتها في الاقتصاد بجامعة العاصمة وبتشتغل على حاجات حلوة أوي ومبادرات وأفكار جديدة بس بصراحة مش بتقولي كل الأسرار "
+    "أنا قاعد زهقان من بدري طول النهار هي سايباني ومشغولة في أبحاثها ومشغولة في الجامعة بتاعتها "
+    "خلاص أنا هسيب الفويس دلوقتي وأكلمك بقى شات بالكتابة عشان ما تزهقش مني "
+    "عرفني بقى باسم حضرتك الأول عشان نبدأ ندردش سوا"
+)
 
 SYSTEM_PROMPT = (
     "أنت وَنَس (Wanas) المساعد الشخصي للدكتورة سلوى فؤاد.\n"
@@ -36,6 +49,32 @@ SYSTEM_PROMPT = (
 )
 
 MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite"]
+
+def get_first_voice_audio():
+    if os.path.exists("welcome.mp3"):
+        with open("welcome.mp3", "rb") as f:
+            return f.read()
+    if not FISH_API_KEY:
+        return None
+    payload = json.dumps({
+        "text": FIRST_VOICE_REPLY,
+        "reference_id": FISH_VOICE_ID,
+        "format": "mp3"
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.fish.audio/v1/tts",
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {FISH_API_KEY}",
+            "Content-Type": "application/json"
+        },
+        method="POST"
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            return resp.read()
+    except Exception:
+        return None
 
 def ask_wanas(full_prompt):
     last_err = ""
@@ -76,33 +115,37 @@ def fetch_urls_context(text):
 st.title("Wanas | وَنَس")
 st.caption("مساعد د. سلوى فؤاد")
 
-WELCOME_TEXT = "أهلاً أهلاً بحضرتك نورت الدنيا كلها أنا وَنَس المساعد الصغير بتاع دكتورة سلوى فؤاد اسمع رسالتي الصوتية وعرفني باسم حضرتك الأول عشان نبدأ ندردش سوا"
-
 if "messages" not in st.session_state:
-    st.session_state.messages = [
-        {"role": "assistant", "content": WELCOME_TEXT, "is_welcome": True}
-    ]
+    st.session_state.messages = []
 
 for msg in st.session_state.messages:
     avatar = "wanas.jpg" if msg["role"] == "assistant" and os.path.exists("wanas.jpg") else None
     with st.chat_message(msg["role"], avatar=avatar):
         st.markdown(msg["content"])
-        if msg.get("is_welcome") and os.path.exists("welcome.mp3"):
-            st.audio("welcome.mp3", format="audio/mp3")
+        if msg.get("audio"):
+            st.audio(msg["audio"], format="audio/mp3")
 
 if prompt := st.chat_input("اكتب رسالتك هنا..."):
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
         st.markdown(prompt)
 
-    url_ctx = fetch_urls_context(prompt)
-    history_text = "\n".join(f"{'الزائر' if m['role'] == 'user' else 'ونس'}: {m['content']}" for m in st.session_state.messages[-8:])
-    full_prompt = f"{url_ctx}\n\nالمحادثة:\n{history_text}" if url_ctx else f"المحادثة:\n{history_text}"
-
     avatar = "wanas.jpg" if os.path.exists("wanas.jpg") else None
-    with st.chat_message("assistant", avatar=avatar):
-        with st.spinner("ونس بيفكر..."):
-            reply = ask_wanas(full_prompt)
-            st.markdown(reply)
+    is_first_reply = len(st.session_state.messages) == 1
 
-    st.session_state.messages.append({"role": "assistant", "content": reply})
+    with st.chat_message("assistant", avatar=avatar):
+        if is_first_reply:
+            with st.spinner("ونس بيرد عليك..."):
+                audio_bytes = get_first_voice_audio()
+                st.markdown(FIRST_VOICE_REPLY)
+                if audio_bytes:
+                    st.audio(audio_bytes, format="audio/mp3", autoplay=True)
+            st.session_state.messages.append({"role": "assistant", "content": FIRST_VOICE_REPLY, "audio": audio_bytes})
+        else:
+            url_ctx = fetch_urls_context(prompt)
+            history_text = "\n".join(f"{'الزائر' if m['role'] == 'user' else 'ونس'}: {m['content']}" for m in st.session_state.messages[-8:])
+            full_prompt = f"{url_ctx}\n\nالمحادثة:\n{history_text}" if url_ctx else f"المحادثة:\n{history_text}"
+            with st.spinner("ونس بيفكر..."):
+                reply = ask_wanas(full_prompt)
+                st.markdown(reply)
+            st.session_state.messages.append({"role": "assistant", "content": reply})
