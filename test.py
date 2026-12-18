@@ -1,8 +1,10 @@
+import asyncio
 import html
 import os
 import re
 import time
 import urllib.request
+import edge_tts
 import streamlit as st
 from google import genai
 from google.genai import types
@@ -35,6 +37,33 @@ SYSTEM_PROMPT = (
 )
 
 MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite"]
+
+async def _tts_bytes(text, voice, pitch="+0Hz", rate="+0%"):
+    communicate = edge_tts.Communicate(text, voice=voice, pitch=pitch, rate=rate)
+    audio_data = bytearray()
+    async for chunk in communicate.stream():
+        if chunk["type"] == "audio":
+            audio_data.extend(chunk["data"])
+    return bytes(audio_data)
+
+def text_to_speech(text):
+    clean = re.sub(r"https?://\S+", "", text or "")
+    clean = re.sub(r"[*_#`~]", "", clean).strip()
+    if not clean:
+        return None
+    has_arabic = bool(re.search(r"[\u0600-\u06FF]", clean))
+    if has_arabic:
+        voice = "ar-EG-ShakirNeural"
+        pitch = "+45Hz"
+        rate = "+8%"
+    else:
+        voice = "en-US-AnaNeural"
+        pitch = "+0Hz"
+        rate = "+0%"
+    try:
+        return asyncio.run(_tts_bytes(clean[:600], voice, pitch, rate))
+    except Exception:
+        return None
 
 def ask_wanas(full_prompt):
     last_err = ""
@@ -84,6 +113,8 @@ for msg in st.session_state.messages:
     avatar = "wanas.jpg" if msg["role"] == "assistant" and os.path.exists("wanas.jpg") else None
     with st.chat_message(msg["role"], avatar=avatar):
         st.markdown(msg["content"])
+        if msg.get("audio"):
+            st.audio(msg["audio"], format="audio/mp3")
 
 if prompt := st.chat_input("اكتب رسالتك هنا..."):
     st.session_state.messages.append({"role": "user", "content": prompt})
@@ -99,5 +130,8 @@ if prompt := st.chat_input("اكتب رسالتك هنا..."):
         with st.spinner("ونس بيفكر..."):
             reply = ask_wanas(full_prompt)
             st.markdown(reply)
+            audio_bytes = text_to_speech(reply)
+            if audio_bytes:
+                st.audio(audio_bytes, format="audio/mp3", autoplay=True)
 
-    st.session_state.messages.append({"role": "assistant", "content": reply})
+    st.session_state.messages.append({"role": "assistant", "content": reply, "audio": audio_bytes})
