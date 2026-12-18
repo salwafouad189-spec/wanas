@@ -3,6 +3,7 @@ import json
 import os
 import re
 import time
+import urllib.error
 import urllib.request
 import streamlit as st
 from google import genai
@@ -53,9 +54,9 @@ MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite"]
 def get_first_voice_audio():
     if os.path.exists("welcome.mp3"):
         with open("welcome.mp3", "rb") as f:
-            return f.read()
+            return f.read(), None
     if not FISH_API_KEY:
-        return None
+        return None, "مفتاح FISH_API_KEY مش متضاف في إعدادات Secrets في Streamlit"
     payload = json.dumps({
         "text": FIRST_VOICE_REPLY,
         "reference_id": FISH_VOICE_ID,
@@ -72,9 +73,11 @@ def get_first_voice_audio():
     )
     try:
         with urllib.request.urlopen(req, timeout=25) as resp:
-            return resp.read()
-    except Exception:
-        return None
+            return resp.read(), None
+    except urllib.error.HTTPError as e:
+        return None, f"خطأ من Fish Audio رقم {e.code}"
+    except Exception as e:
+        return None, f"تعذر تشغيل الصوت: {str(e)[:80]}"
 
 def ask_wanas(full_prompt):
     last_err = ""
@@ -112,8 +115,13 @@ def fetch_urls_context(text):
             blocks.append(f"[تعذر فتح الموقع {url}: {str(e)[:80]}]")
     return "\n\n".join(blocks)
 
-st.title("Wanas | وَنَس")
-st.caption("مساعد د. سلوى فؤاد")
+col1, col2 = st.columns([1, 4], vertical_alignment="center")
+with col1:
+    if os.path.exists("wanas.jpg"):
+        st.image("wanas.jpg", width=110)
+with col2:
+    st.title("Wanas | وَنَس")
+    st.caption("مساعد د. سلوى فؤاد")
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
@@ -136,10 +144,12 @@ if prompt := st.chat_input("اكتب رسالتك هنا..."):
     with st.chat_message("assistant", avatar=avatar):
         if is_first_reply:
             with st.spinner("ونس بيرد عليك..."):
-                audio_bytes = get_first_voice_audio()
+                audio_bytes, audio_err = get_first_voice_audio()
                 st.markdown(FIRST_VOICE_REPLY)
                 if audio_bytes:
                     st.audio(audio_bytes, format="audio/mp3", autoplay=True)
+                elif audio_err:
+                    st.warning(audio_err)
             st.session_state.messages.append({"role": "assistant", "content": FIRST_VOICE_REPLY, "audio": audio_bytes})
         else:
             url_ctx = fetch_urls_context(prompt)
