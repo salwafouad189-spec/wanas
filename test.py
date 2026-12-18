@@ -27,8 +27,7 @@ if not API_KEY:
     st.stop()
 
 FISH_API_KEY = st.secrets.get("FISH_API_KEY", os.environ.get("FISH_API_KEY", ""))
-FISH_VOICE_ID = "340b7432a9f64685b4c6366d0c4272a8"
-
+FISH_VOICE_ID = "a86ea6e6f44e4df9977a4083fa8e8da0"
 client = genai.Client(api_key=API_KEY)
 
 WEBSITE_URL = "https://sites.google.com/view/salwafouad/home"
