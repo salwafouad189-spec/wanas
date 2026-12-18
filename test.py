@@ -1,10 +1,8 @@
-import asyncio
 import html
 import os
 import re
 import time
 import urllib.request
-import edge_tts
 import streamlit as st
 from google import genai
 from google.genai import types
@@ -23,7 +21,8 @@ WEBSITE_URL = "https://sites.google.com/view/salwafouad/home"
 SYSTEM_PROMPT = (
     "أنت وَنَس (Wanas) المساعد الشخصي للدكتورة سلوى فؤاد.\n"
     "الشخص اللي بيكلمك دلوقتي زائر من الناس مش سلوى نفسها فماتناديش عليه باسم سلوى أبداً.\n"
-    "لو الزائر كلمك بالعربي اتكلم معاه بالعامية المصرية الطبيعية بأسلوب كله هزار وضحك وخفة دم وروح حلوة.\n"
+    "لو الزائر كلمك بالعربي اتكلم معاه بالعامية المصرية الطبيعية بأسلوب طفل صغير مهذب ولذيذ وخفيف الدم ويقول للزائر حضرتك أو يا فندم.\n"
+    "ممنوع تماماً تقول للزائر كلمات زي يا باشا أو يا معلم أو يا اسطى أو يا صاحبي أو يا زميلي أو أي ألفاظ شعبية أو سوقية نهائياً.\n"
     "ولو الزائر كلمك بالإنجليزي أو سألك أي سؤال بالإنجليزي رد عليه بالإنجليزي الطبيعي الودود واللطيف اللي فيه نفس خفة الدم والهزار من غير ما تكون رسمي.\n"
     "ماتقولش للزائر أساعدك إزاي ولا How can I help you أبداً.\n"
     "لو الزائر لسه ماقالش اسمه اسأله عن اسمه بروح حلوة وأول ما يقولك اسمه اندهله باسمه واسأله أخبارك إيه النهاردة.\n"
@@ -37,33 +36,6 @@ SYSTEM_PROMPT = (
 )
 
 MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite"]
-
-async def _tts_bytes(text, voice, pitch="+0Hz", rate="+0%"):
-    communicate = edge_tts.Communicate(text, voice=voice, pitch=pitch, rate=rate)
-    audio_data = bytearray()
-    async for chunk in communicate.stream():
-        if chunk["type"] == "audio":
-            audio_data.extend(chunk["data"])
-    return bytes(audio_data)
-
-def text_to_speech(text):
-    clean = re.sub(r"https?://\S+", "", text or "")
-    clean = re.sub(r"[*_#`~]", "", clean).strip()
-    if not clean:
-        return None
-    has_arabic = bool(re.search(r"[\u0600-\u06FF]", clean))
-    if has_arabic:
-        voice = "ar-EG-ShakirNeural"
-        pitch = "+45Hz"
-        rate = "+8%"
-    else:
-        voice = "en-US-AnaNeural"
-        pitch = "+0Hz"
-        rate = "+0%"
-    try:
-        return asyncio.run(_tts_bytes(clean[:600], voice, pitch, rate))
-    except Exception:
-        return None
 
 def ask_wanas(full_prompt):
     last_err = ""
@@ -104,17 +76,19 @@ def fetch_urls_context(text):
 st.title("Wanas | وَنَس")
 st.caption("مساعد د. سلوى فؤاد")
 
+WELCOME_TEXT = "أهلاً أهلاً بحضرتك نورت الدنيا كلها أنا وَنَس المساعد الصغير بتاع دكتورة سلوى فؤاد اسمع رسالتي الصوتية وعرفني باسم حضرتك الأول عشان نبدأ ندردش سوا"
+
 if "messages" not in st.session_state:
     st.session_state.messages = [
-        {"role": "assistant", "content": "أهلاً أهلاً منورني أنا وَنَس مساعد دكتورة سلوى فؤاد بس قبل ما نبدأ عرفني باسمك الأول عشان أعرف أنا بكلم مين وأخبارك إيه النهاردة"}
+        {"role": "assistant", "content": WELCOME_TEXT, "is_welcome": True}
     ]
 
 for msg in st.session_state.messages:
     avatar = "wanas.jpg" if msg["role"] == "assistant" and os.path.exists("wanas.jpg") else None
     with st.chat_message(msg["role"], avatar=avatar):
         st.markdown(msg["content"])
-        if msg.get("audio"):
-            st.audio(msg["audio"], format="audio/mp3")
+        if msg.get("is_welcome") and os.path.exists("welcome.mp3"):
+            st.audio("welcome.mp3", format="audio/mp3")
 
 if prompt := st.chat_input("اكتب رسالتك هنا..."):
     st.session_state.messages.append({"role": "user", "content": prompt})
@@ -130,8 +104,5 @@ if prompt := st.chat_input("اكتب رسالتك هنا..."):
         with st.spinner("ونس بيفكر..."):
             reply = ask_wanas(full_prompt)
             st.markdown(reply)
-            audio_bytes = text_to_speech(reply)
-            if audio_bytes:
-                st.audio(audio_bytes, format="audio/mp3", autoplay=True)
 
-    st.session_state.messages.append({"role": "assistant", "content": reply, "audio": audio_bytes})
+    st.session_state.messages.append({"role": "assistant", "content": reply})
