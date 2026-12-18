@@ -16,7 +16,7 @@ if not API_KEY:
 
 client = genai.Client(api_key=API_KEY)
 
-WEBSITE_URL = "حطي_رابط_موقعك_هنا"
+WEBSITE_URL = "https://sites.google.com/view/salwafouad/home"
 
 SYSTEM_PROMPT = (
     "أنت وَنَس (Wanas) المساعد الشخصي للدكتورة سلوى فؤاد.\n"
