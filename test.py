@@ -281,4 +281,26 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
             reply = ask_wanas(full_prompt, audio_bytes=user_audio_bytes, audio_mime=audio_mime)
             audio_bytes = None
             if voice_reply:
-                audio_bytes, _ =
+                audio_bytes, _ = generate_wanas_voice(reply, is_welcome=False)
+
+        save_to_wanas_log("رد ونس", reply)
+        st.session_state.messages.append({"role": "assistant", "content": reply, "audio": audio_bytes})
+
+    st.session_state.audio_counter += 1
+    st.rerun()
+
+audio_file = st.audio_input(
+    "🎙️ اضغط واتكلم مع ونس وهيتبعت تلقائياً أول ما توقف التسجيل",
+    key=f"voice_input_{st.session_state.audio_counter}"
+)
+if audio_file is not None:
+    audio_bytes = audio_file.getvalue()
+    if audio_bytes:
+        current_hash = hash(audio_bytes)
+        if current_hash != st.session_state.last_audio_hash:
+            st.session_state.last_audio_hash = current_hash
+            mime_type = getattr(audio_file, "type", None) or "audio/wav"
+            handle_interaction(user_audio_bytes=audio_bytes, audio_mime=mime_type, voice_reply=True)
+
+if prompt := st.chat_input("✍️ أو اكتب رسالتك هنا..."):
+    handle_interaction(user_text=prompt, voice_reply=False)
