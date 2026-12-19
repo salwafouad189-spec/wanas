@@ -26,16 +26,17 @@ st.markdown(
     <style>
     footer {visibility: hidden; display: none !important;}
     #MainMenu {visibility: hidden; display: none !important;}
-    .block-container {padding-top: 1.5rem !important;}
+    .block-container {padding-top: 4rem !important;}
     div.stButton {
         display: flex;
         justify-content: flex-end;
+        margin-bottom: 0.25rem !important;
     }
     div.stButton > button {
-        padding: 0.15rem 0.65rem !important;
+        padding: 0.2rem 0.75rem !important;
         min-height: 0 !important;
         height: auto !important;
-        font-size: 0.8rem !important;
+        font-size: 0.85rem !important;
         border-radius: 12px !important;
         width: auto !important;
     }
