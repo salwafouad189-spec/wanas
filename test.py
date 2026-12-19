@@ -26,10 +26,55 @@ st.markdown(
     <style>
     footer {visibility: hidden; display: none !important;}
     #MainMenu {visibility: hidden; display: none !important;}
-    [data-testid="stStatusWidget"] {visibility: hidden; display: none !important;}
-    [data-testid="manage-app-button"] {visibility: hidden; display: none !important;}
-    [class*="viewerBadge"] {visibility: hidden; display: none !important;}
-    .stAppDeployButton {visibility: hidden; display: none !important;}
+
+    div[data-testid="stAudioInput"] {
+        background-color: #FFFFFF !important;
+        border: 1.5px solid #E2E8F0 !important;
+        border-radius: 24px !important;
+        padding: 12px 18px !important;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08) !important;
+        margin-top: 12px !important;
+        margin-bottom: 12px !important;
+    }
+
+    div[data-testid="stAudioInput"] label {
+        color: #1E293B !important;
+        font-weight: 600 !important;
+        font-size: 14px !important;
+    }
+
+    div[data-testid="stAudioInput"] button {
+        background-color: #FFFFFF !important;
+        color: #DC2626 !important;
+        border: 2px solid #DC2626 !important;
+        border-radius: 50% !important;
+        box-shadow: 0 3px 10px rgba(220, 38, 38, 0.2) !important;
+    }
+
+    div[data-testid="stChatInput"] {
+        background-color: #FFFFFF !important;
+        border: 1.5px solid #E2E8F0 !important;
+        border-radius: 24px !important;
+        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08) !important;
+        padding: 4px 8px !important;
+    }
+
+    div[data-testid="stChatInput"] textarea {
+        color: #0F172A !important;
+    }
+
+    div[data-testid="stChatInput"] button {
+        background-color: #FFFFFF !important;
+        color: #0F172A !important;
+        border: 1.5px solid #CBD5E1 !important;
+        border-radius: 50% !important;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12) !important;
+    }
+
+    div[data-testid="stChatInput"] button:hover {
+        background-color: #F8FAFC !important;
+        border-color: #0F172A !important;
+    }
     </style>
     """,
     unsafe_allow_html=True
@@ -139,13 +184,13 @@ def generate_wanas_voice(text, is_welcome=False):
     except Exception as e:
         return None, f"تعذر تشغيل الصوت: {str(e)[:80]}"
 
-def ask_wanas(full_prompt, audio_bytes=None):
+def ask_wanas(full_prompt, audio_bytes=None, audio_mime="audio/wav"):
     last_err = ""
     contents = full_prompt
     if audio_bytes:
         contents = [
             full_prompt,
-            types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav")
+            types.Part.from_bytes(data=audio_bytes, mime_type=audio_mime)
         ]
     for model_name in MODELS:
         try:
@@ -208,6 +253,9 @@ if "messages" not in st.session_state:
 if "audio_counter" not in st.session_state:
     st.session_state.audio_counter = 0
 
+if "last_audio_hash" not in st.session_state:
+    st.session_state.last_audio_hash = None
+
 for idx, msg in enumerate(st.session_state.messages):
     avatar = ICON_PATH if msg["role"] == "assistant" else None
     with st.chat_message(msg["role"], avatar=avatar):
@@ -216,7 +264,7 @@ for idx, msg in enumerate(st.session_state.messages):
             is_latest = (idx == len(st.session_state.messages) - 1)
             st.audio(msg["audio"], format="audio/mp3", autoplay=is_latest)
 
-def handle_interaction(user_text=None, user_audio_bytes=None, voice_reply=False):
+def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/wav", voice_reply=False):
     display_text = user_text if user_text else "🎙️ رسالة صوتية من الزائر"
     st.session_state.messages.append({"role": "user", "content": display_text})
     save_to_wanas_log("زائر ونس", display_text)
@@ -236,7 +284,7 @@ def handle_interaction(user_text=None, user_audio_bytes=None, voice_reply=False)
             full_prompt = f"{url_ctx}\n\nالمحادثة:\n{history_text}" if url_ctx else f"المحادثة:\n{history_text}"
 
         with st.spinner("ونس بيفكر..."):
-            reply = ask_wanas(full_prompt, audio_bytes=user_audio_bytes)
+            reply = ask_wanas(full_prompt, audio_bytes=user_audio_bytes, audio_mime=audio_mime)
             audio_bytes = None
             if voice_reply:
                 audio_bytes, _ = generate_wanas_voice(reply, is_welcome=False)
@@ -247,21 +295,18 @@ def handle_interaction(user_text=None, user_audio_bytes=None, voice_reply=False)
     st.session_state.audio_counter += 1
     st.rerun()
 
-voice_col, send_col = st.columns([4, 1], vertical_alignment="bottom")
-with voice_col:
-    audio_file = st.audio_input(
-        "سجل رسالة صوتية لونس",
-        key=f"voice_input_{st.session_state.audio_counter}"
-    )
-with send_col:
-    send_voice = st.button("إرسال 📤", use_container_width=True, type="primary")
+audio_file = st.audio_input(
+    "🎙️ اضغط واتكلم مع ونس وهيتبعت تلقائياً أول ما توقف التسجيل",
+    key=f"voice_input_{st.session_state.audio_counter}"
+)
+if audio_file is not None:
+    audio_bytes = audio_file.getvalue()
+    if audio_bytes:
+        current_hash = hash(audio_bytes)
+        if current_hash != st.session_state.last_audio_hash:
+            st.session_state.last_audio_hash = current_hash
+            mime_type = getattr(audio_file, "type", None) or "audio/wav"
+            handle_interaction(user_audio_bytes=audio_bytes, audio_mime=mime_type, voice_reply=True)
 
-if send_voice:
-    if audio_file is not None:
-        audio_bytes = audio_file.getvalue()
-        handle_interaction(user_audio_bytes=audio_bytes, voice_reply=True)
-    else:
-        st.warning("اضغط على الميكروفون وسجل صوتك الأول")
-
-if prompt := st.chat_input("أو اكتب رسالتك هنا..."):
+if prompt := st.chat_input("✍️ أو اكتب رسالتك هنا..."):
     handle_interaction(user_text=prompt, voice_reply=False)
