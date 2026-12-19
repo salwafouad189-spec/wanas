@@ -5,6 +5,7 @@ import re
 import time
 import urllib.error
 import urllib.request
+import requests
 import streamlit as st
 from google import genai
 from google.genai import types
@@ -52,7 +53,7 @@ if not API_KEY:
 
 FISH_API_KEY = st.secrets.get("FISH_API_KEY", os.environ.get("FISH_API_KEY", ""))
 FISH_VOICE_ID = "a86ea6e6f44e4df9977a4083fa8e8da0"
-WANAS_SHEET_URL = "https://script.google.com/macros/s/AKfycby8alaLt14YpVwRuZFoqiOkCh0BUiN_mTfffV80BqY4QXIMz4Af2KXsDamUnmECehHEoA/exec"
+WANAS_SHEET_URL = "https://script.google.com/macros/s/AKfycbzmimC1j6257nwmj3ZtQYsv1MpeNi1Upca7SyJD6gxDCtDL41xIqAxukH2YpzeeJNDMww/exec"
 
 client = genai.Client(api_key=API_KEY)
 
@@ -107,14 +108,12 @@ def save_to_wanas_log(source, content):
     if not WANAS_SHEET_URL:
         return
     try:
-        payload = json.dumps({"source": source, "content": content}).encode("utf-8")
-        req = urllib.request.Request(
+        requests.post(
             WANAS_SHEET_URL,
-            data=payload,
-            headers={"Content-Type": "application/json"},
-            method="POST"
+            json={"source": source, "content": content},
+            timeout=10,
+            allow_redirects=True
         )
-        urllib.request.urlopen(req, timeout=10).read()
     except Exception:
         pass
 
