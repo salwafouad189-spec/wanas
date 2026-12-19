@@ -28,7 +28,13 @@ if not API_KEY:
 
 FISH_API_KEY = st.secrets.get("FISH_API_KEY", os.environ.get("FISH_API_KEY", ""))
 FISH_VOICE_ID = "a86ea6e6f44e4df9977a4083fa8e8da0"
-WANAS_SHEET_URL = st.secrets.get("WANAS_SHEET_URL", os.environ.get("WANAS_SHEET_URL", "حطي_الرابط_هنا"))
+WANAS_SHEET_URL = st.secrets.get(
+    "WANAS_SHEET_URL",
+    os.environ.get(
+        "WANAS_SHEET_URL",
+        "https://script.google.com/macros/s/AKfycbwxs01-Pfd18jjyM3F5ZN0syQUNmtABrV-fpsyo87vQtM5S9y20C3DPw6ZkP_Zo0wtWmw/exec"
+    )
+)
 SALWA_PIN = st.secrets.get("SALWA_PIN", "1234")
 
 client = genai.Client(api_key=API_KEY)
@@ -63,7 +69,7 @@ SYSTEM_PROMPT = (
 MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite"]
 
 def save_to_wanas_log(source, content):
-    if not WANAS_SHEET_URL or "حطي_الرابط_هنا" in WANAS_SHEET_URL:
+    if not WANAS_SHEET_URL:
         return
     try:
         payload = json.dumps({"source": source, "content": content}).encode("utf-8")
@@ -78,7 +84,7 @@ def save_to_wanas_log(source, content):
         pass
 
 def get_new_updates():
-    if not WANAS_SHEET_URL or "حطي_الرابط_هنا" in WANAS_SHEET_URL:
+    if not WANAS_SHEET_URL:
         return []
     try:
         sep = "&" if "?" in WANAS_SHEET_URL else "?"
