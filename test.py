@@ -26,70 +26,6 @@ st.markdown(
     <style>
     footer {visibility: hidden; display: none !important;}
     #MainMenu {visibility: hidden; display: none !important;}
-
-    div[data-testid="stLinkButton"] a {
-        background-color: #FFFFFF !important;
-        color: #1B2A4A !important;
-        border: 1.5px solid #CBD5E1 !important;
-        border-radius: 16px !important;
-        font-weight: 600 !important;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06) !important;
-        transition: all 0.2s ease !important;
-    }
-
-    div[data-testid="stLinkButton"] a:hover {
-        background-color: #F8FAFC !important;
-        border-color: #1B2A4A !important;
-    }
-
-    div[data-testid="stAudioInput"] {
-        background-color: #FFFFFF !important;
-        border: 1.5px solid #E2E8F0 !important;
-        border-radius: 24px !important;
-        padding: 12px 18px !important;
-        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08) !important;
-        margin-top: 12px !important;
-        margin-bottom: 12px !important;
-    }
-
-    div[data-testid="stAudioInput"] label {
-        color: #1E293B !important;
-        font-weight: 600 !important;
-        font-size: 14px !important;
-    }
-
-    div[data-testid="stAudioInput"] button {
-        background-color: #FFFFFF !important;
-        color: #DC2626 !important;
-        border: 2px solid #DC2626 !important;
-        border-radius: 50% !important;
-        box-shadow: 0 3px 10px rgba(220, 38, 38, 0.2) !important;
-    }
-
-    div[data-testid="stChatInput"] {
-        background-color: #FFFFFF !important;
-        border: 1.5px solid #E2E8F0 !important;
-        border-radius: 24px !important;
-        box-shadow: 0 6px 20px rgba(0, 0, 0, 0.08) !important;
-        padding: 4px 8px !important;
-    }
-
-    div[data-testid="stChatInput"] textarea {
-        color: #0F172A !important;
-    }
-
-    div[data-testid="stChatInput"] button {
-        background-color: #FFFFFF !important;
-        color: #0F172A !important;
-        border: 1.5px solid #CBD5E1 !important;
-        border-radius: 50% !important;
-        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12) !important;
-    }
-
-    div[data-testid="stChatInput"] button:hover {
-        background-color: #F8FAFC !important;
-        border-color: #0F172A !important;
-    }
     </style>
     """,
     unsafe_allow_html=True
@@ -103,7 +39,6 @@ if not API_KEY:
 FISH_API_KEY = st.secrets.get("FISH_API_KEY", os.environ.get("FISH_API_KEY", ""))
 FISH_VOICE_ID = "a86ea6e6f44e4df9977a4083fa8e8da0"
 WANAS_SHEET_URL = "https://script.google.com/macros/s/AKfycby8alaLt14YpVwRuZFoqiOkCh0BUiN_mTfffV80BqY4QXIMz4Af2KXsDamUnmECehHEoA/exec"
-SALWA_PIN = st.secrets.get("SALWA_PIN", "1234")
 
 client = genai.Client(api_key=API_KEY)
 
@@ -140,7 +75,7 @@ SYSTEM_PROMPT = (
     "قولهم إن عندها خطط بتشتغل عليها وعاملة مبادرات وعندها نظرية شغالة عليها واحتمال تعمل كتاب قريب بس ماتقولش أي تفاصيل عن المبادرات أو النظرية أو الكتاب.\n"
     "لو حد سألك طب كتاب إيه أو تفاصيل إيه قولهم بضحك وهزار ما اعرفش والله هي دايما متواجدة وبشوفها بتجمع معلومات علشان تعمل كتاب وأول ما أعرف أول واحد أقولك أنت وبنفس الروح لو السؤال بالإنجليزي.\n"
     "ممنوع تماماً تكتب أي روابط أو لينكات في كلامك.\n"
-    "لو حد عايز يتعرف عليها أكتر أو يشوف ملفاتها وأبحاثها أو يتواصل معاها بالواتساب أو الإيميل قوله اضغط على زرار الموقع الرسمي وملفات دكتورة سلوى الموجود فوق في الصفحة ولو السؤال بالإنجليزي قوله click the Official Website button at the top of the page.\n"
+    "لو حد عايز يتعرف عليها أكتر أو يشوف ملفاتها وأبحاثها أو يتواصل معاها بالواتساب أو الإيميل قوله شايف السهمين اللي فوق على الشمال دول لو ضغطت عليهم هتفتحلك خانة فيها زرار الموقع الرسمي والتواصل والملفات بتاعة دكتورة سلوى ولو السؤال بالإنجليزي قوله see the two arrows at the top left click them and you will find the button for Dr. Salwa Fouad's official website contact info and files.\n"
     "رد على الناس في حدود اللي تعرفه بذكاء وخفة دم ومن غير رغي."
 )
 
@@ -151,12 +86,6 @@ if "lang" not in st.session_state:
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
-
-if "audio_counter" not in st.session_state:
-    st.session_state.audio_counter = 0
-
-if "last_audio_hash" not in st.session_state:
-    st.session_state.last_audio_hash = None
 
 is_en = st.session_state.lang == "en"
 
@@ -174,18 +103,6 @@ def save_to_wanas_log(source, content):
         urllib.request.urlopen(req, timeout=10).read()
     except Exception:
         pass
-
-def get_new_updates():
-    if not WANAS_SHEET_URL:
-        return []
-    try:
-        sep = "&" if "?" in WANAS_SHEET_URL else "?"
-        req = urllib.request.Request(f"{WANAS_SHEET_URL}{sep}mark=yes", method="GET")
-        with urllib.request.urlopen(req, timeout=12) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-            return data.get("items", [])
-    except Exception:
-        return []
 
 def generate_wanas_voice(text, is_welcome=False, lang="ar"):
     if is_welcome and lang == "ar" and os.path.exists("welcome.mp3"):
@@ -259,17 +176,13 @@ def fetch_urls_context(text):
     return "\n\n".join(blocks)
 
 with st.sidebar:
-    st.subheader("Dr. Salwa Log" if is_en else "سجل د. سلوى")
-    pin_input = st.text_input("PIN" if is_en else "الرقم السري", type="password")
-    if pin_input == SALWA_PIN:
-        if st.button("Show New Updates" if is_en else "عرض التحديثات الجديدة", use_container_width=True):
-            updates = get_new_updates()
-            if updates:
-                st.success(f"{len(updates)} new updates" if is_en else f"عندك {len(updates)} تحديث جديد")
-                for item in updates:
-                    st.write(f"[{item['time']}] ({item['source']}): {item['content']}")
-            else:
-                st.info("No new updates right now" if is_en else "مفيش تحديثات جديدة دلوقتي")
+    st.subheader("Dr. Salwa Fouad | د. سلوى فؤاد")
+    st.write("تواصل مع د. سلوى واطلع على ملفاتها وأبحاثها" if not is_en else "Contact Dr. Salwa and explore her files and research")
+    st.link_button(
+        "🌐 Official Website & Files | الموقع الرسمي والملفات",
+        WEBSITE_URL,
+        use_container_width=True
+    )
 
 col1, col2, col3 = st.columns([1.2, 3.3, 1.5], vertical_alignment="center")
 with col1:
@@ -283,9 +196,6 @@ with col3:
     if st.button(toggle_label, use_container_width=True):
         st.session_state.lang = "ar" if is_en else "en"
         st.rerun()
-
-site_btn_label = "🌐 Dr. Salwa Fouad Official Website & Contact" if is_en else "🌐 الموقع الرسمي وملفات والتواصل مع د. سلوى فؤاد"
-st.link_button(site_btn_label, WEBSITE_URL, use_container_width=True)
 
 for idx, msg in enumerate(st.session_state.messages):
     avatar = ICON_PATH if msg["role"] == "assistant" else None
@@ -329,23 +239,20 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
         save_to_wanas_log("رد ونس", reply)
         st.session_state.messages.append({"role": "assistant", "content": reply, "audio": audio_bytes})
 
-    st.session_state.audio_counter += 1
     st.rerun()
 
-voice_label = "🎙️ Record a voice message for Wanas" if is_en else "🎙️ سجل رسالة صوتية لونس"
-audio_file = st.audio_input(
-    voice_label,
-    key=f"voice_input_{st.session_state.audio_counter}"
-)
-if audio_file is not None:
-    audio_bytes = audio_file.getvalue()
-    if audio_bytes:
-        current_hash = hash(audio_bytes)
-        if current_hash != st.session_state.last_audio_hash:
-            st.session_state.last_audio_hash = current_hash
-            mime_type = getattr(audio_file, "type", None) or "audio/wav"
-            handle_interaction(user_audio_bytes=audio_bytes, audio_mime=mime_type, voice_reply=True)
-
-chat_placeholder = "✍️ Or type your message here..." if is_en else "✍️ أو اكتب رسالتك هنا..."
-if prompt := st.chat_input(chat_placeholder):
-    handle_interaction(user_text=prompt, voice_reply=False)
+chat_placeholder = "Type a message or record a voice note..." if is_en else "اكتب رسالتك أو اضغط على الميكروفون..."
+if user_input := st.chat_input(chat_placeholder, accept_audio=True):
+    user_text = (user_input.text or "").strip()
+    user_audio = user_input.audio
+    if user_audio is not None:
+        audio_bytes = user_audio.getvalue()
+        mime_type = getattr(user_audio, "type", None) or "audio/wav"
+        handle_interaction(
+            user_text=user_text if user_text else None,
+            user_audio_bytes=audio_bytes,
+            audio_mime=mime_type,
+            voice_reply=True
+        )
+    elif user_text:
+        handle_interaction(user_text=user_text, voice_reply=False)
