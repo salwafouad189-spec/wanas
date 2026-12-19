@@ -46,6 +46,7 @@ FIRST_VOICE_REPLY = (
     "بس خلي بالك أنا صحيح صغير بس شاطر جدا وبعرف أتكلم عربي وإنجليزي كمان يعني ما يغركش سني "
     "دكتورة سلوى دايما مشغولة بالمذاكرة والأبحاث بتاعتها في الاقتصاد بجامعة العاصمة وبتشتغل على حاجات حلوة أوي ومبادرات وأفكار جديدة بس بصراحة مش بتقولي كل الأسرار "
     "أنا قاعد زهقان من بدري طول النهار هي سايباني ومشغولة في أبحاثها ومشغولة في الجامعة بتاعتها "
+    "خلاص أنا هسيب الفويس دلوقتي وأكلمك بقى شات بالكتابة عشان ما تزهقش مني "
     "عرفني بقى باسم حضرتك الأول عشان نبدأ ندردش سوا"
 )
 
@@ -193,8 +194,6 @@ if "messages" not in st.session_state:
 if "audio_counter" not in st.session_state:
     st.session_state.audio_counter = 0
 
-st.write("أهلاً بحضرتك تقدر تكلمني بالصوت من الميكروفون أو تكتبلي رسالة تحت في أي وقت")
-
 for idx, msg in enumerate(st.session_state.messages):
     avatar = ICON_PATH if msg["role"] == "assistant" else None
     with st.chat_message(msg["role"], avatar=avatar):
@@ -234,14 +233,21 @@ def handle_interaction(user_text=None, user_audio_bytes=None, voice_reply=False)
     st.session_state.audio_counter += 1
     st.rerun()
 
-audio_file = st.audio_input(
-    "اضغط على الميكروفون واتكلم وبعدها اضغط علامة المربع للإيقاف",
-    key=f"voice_input_{st.session_state.audio_counter}"
-)
-if audio_file is not None:
-    if st.button("إرسال الرسالة الصوتية 📤", use_container_width=True, type="primary"):
+voice_col, send_col = st.columns([4, 1], vertical_alignment="bottom")
+with voice_col:
+    audio_file = st.audio_input(
+        "سجل رسالة صوتية لونس",
+        key=f"voice_input_{st.session_state.audio_counter}"
+    )
+with send_col:
+    send_voice = st.button("إرسال 📤", use_container_width=True, type="primary")
+
+if send_voice:
+    if audio_file is not None:
         audio_bytes = audio_file.getvalue()
         handle_interaction(user_audio_bytes=audio_bytes, voice_reply=True)
+    else:
+        st.warning("اضغط على الميكروفون وسجل صوتك الأول")
 
 if prompt := st.chat_input("أو اكتب رسالتك هنا..."):
     handle_interaction(user_text=prompt, voice_reply=False)
