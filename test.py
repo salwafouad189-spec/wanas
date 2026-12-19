@@ -87,13 +87,7 @@ if not API_KEY:
 
 FISH_API_KEY = st.secrets.get("FISH_API_KEY", os.environ.get("FISH_API_KEY", ""))
 FISH_VOICE_ID = "a86ea6e6f44e4df9977a4083fa8e8da0"
-WANAS_SHEET_URL = st.secrets.get(
-    "WANAS_SHEET_URL",
-    os.environ.get(
-        "WANAS_SHEET_URL",
-        "https://script.google.com/macros/s/AKfycbwxs01-Pfd18jjyM3F5ZN0syQUNmtABrV-fpsyo87vQtM5S9y20C3DPw6ZkP_Zo0wtWmw/exec"
-    )
-)
+WANAS_SHEET_URL = "https://script.google.com/macros/s/AKfycby8alaLt14YpVwRuZFoqiOkCh0BUiN_mTfffV80BqY4QXIMz4Af2KXsDamUnmECehHEoA/exec"
 SALWA_PIN = st.secrets.get("SALWA_PIN", "1234")
 
 client = genai.Client(api_key=API_KEY)
@@ -287,26 +281,4 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
             reply = ask_wanas(full_prompt, audio_bytes=user_audio_bytes, audio_mime=audio_mime)
             audio_bytes = None
             if voice_reply:
-                audio_bytes, _ = generate_wanas_voice(reply, is_welcome=False)
-
-        save_to_wanas_log("رد ونس", reply)
-        st.session_state.messages.append({"role": "assistant", "content": reply, "audio": audio_bytes})
-
-    st.session_state.audio_counter += 1
-    st.rerun()
-
-audio_file = st.audio_input(
-    "🎙️ اضغط واتكلم مع ونس وهيتبعت تلقائياً أول ما توقف التسجيل",
-    key=f"voice_input_{st.session_state.audio_counter}"
-)
-if audio_file is not None:
-    audio_bytes = audio_file.getvalue()
-    if audio_bytes:
-        current_hash = hash(audio_bytes)
-        if current_hash != st.session_state.last_audio_hash:
-            st.session_state.last_audio_hash = current_hash
-            mime_type = getattr(audio_file, "type", None) or "audio/wav"
-            handle_interaction(user_audio_bytes=audio_bytes, audio_mime=mime_type, voice_reply=True)
-
-if prompt := st.chat_input("✍️ أو اكتب رسالتك هنا..."):
-    handle_interaction(user_text=prompt, voice_reply=False)
+                audio_bytes, _ =
