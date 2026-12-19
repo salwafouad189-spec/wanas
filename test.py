@@ -26,6 +26,19 @@ st.markdown(
     <style>
     footer {visibility: hidden; display: none !important;}
     #MainMenu {visibility: hidden; display: none !important;}
+    .block-container {padding-top: 1.5rem !important;}
+    div.stButton {
+        display: flex;
+        justify-content: flex-end;
+    }
+    div.stButton > button {
+        padding: 0.15rem 0.65rem !important;
+        min-height: 0 !important;
+        height: auto !important;
+        font-size: 0.8rem !important;
+        border-radius: 12px !important;
+        width: auto !important;
+    }
     </style>
     """,
     unsafe_allow_html=True
@@ -184,18 +197,18 @@ with st.sidebar:
         use_container_width=True
     )
 
-col1, col2, col3 = st.columns([1.2, 3.3, 1.5], vertical_alignment="center")
+toggle_label = "عربي" if is_en else "EN"
+if st.button(toggle_label, key="lang_toggle"):
+    st.session_state.lang = "ar" if is_en else "en"
+    st.rerun()
+
+col1, col2 = st.columns([1.2, 4.8], vertical_alignment="center")
 with col1:
     if ICON_PATH:
         st.image(ICON_PATH, width=95)
 with col2:
     st.title("Wanas | وَنَس")
     st.caption("Dr. Salwa Fouad's Assistant" if is_en else "مساعد د. سلوى فؤاد")
-with col3:
-    toggle_label = "عربي 🇪🇬" if is_en else "English 🌐"
-    if st.button(toggle_label, use_container_width=True):
-        st.session_state.lang = "ar" if is_en else "en"
-        st.rerun()
 
 for idx, msg in enumerate(st.session_state.messages):
     avatar = ICON_PATH if msg["role"] == "assistant" else None
