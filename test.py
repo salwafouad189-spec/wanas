@@ -190,80 +190,57 @@ with col2:
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-if "chat_mode" not in st.session_state:
-    st.session_state.chat_mode = None
+if "audio_counter" not in st.session_state:
+    st.session_state.audio_counter = 0
 
-if "last_audio_id" not in st.session_state:
-    st.session_state.last_audio_id = None
+st.write("أهلاً بحضرتك تقدر تكلمني بالصوت من الميكروفون أو تكتبلي رسالة تحت في أي وقت")
 
-st.write("أهلاً بحضرتك تحب تكلمني بالصوت ولا تفضل تكتب لي؟")
-mode_col1, mode_col2 = st.columns(2)
-with mode_col1:
-    if st.button("أتكلم بالصوت 🎙️", use_container_width=True):
-        st.session_state.chat_mode = "voice"
-with mode_col2:
-    if st.button("أكتب رسالة ✍️", use_container_width=True):
-        st.session_state.chat_mode = "text"
-
-for msg in st.session_state.messages:
+for idx, msg in enumerate(st.session_state.messages):
     avatar = ICON_PATH if msg["role"] == "assistant" else None
     with st.chat_message(msg["role"], avatar=avatar):
         st.markdown(msg["content"])
         if msg.get("audio"):
-            st.audio(msg["audio"], format="audio/mp3")
+            is_latest = (idx == len(st.session_state.messages) - 1)
+            st.audio(msg["audio"], format="audio/mp3", autoplay=is_latest)
 
 def handle_interaction(user_text=None, user_audio_bytes=None, voice_reply=False):
     display_text = user_text if user_text else "🎙️ رسالة صوتية من الزائر"
     st.session_state.messages.append({"role": "user", "content": display_text})
-    with st.chat_message("user"):
-        st.markdown(display_text)
-
     save_to_wanas_log("زائر ونس", display_text)
 
-    avatar = ICON_PATH
     is_first_reply = len(st.session_state.messages) == 1
 
-    with st.chat_message("assistant", avatar=avatar):
-        if is_first_reply:
-            with st.spinner("ونس بيرد عليك..."):
-                audio_bytes, audio_err = generate_wanas_voice(FIRST_VOICE_REPLY, is_welcome=True)
-                st.markdown(FIRST_VOICE_REPLY)
-                if audio_bytes:
-                    st.audio(audio_bytes, format="audio/mp3", autoplay=True)
-                elif audio_err:
-                    st.warning(audio_err)
-            st.session_state.messages.append({"role": "assistant", "content": FIRST_VOICE_REPLY, "audio": audio_bytes})
+    if is_first_reply:
+        with st.spinner("ونس بيرد عليك..."):
+            audio_bytes, _ = generate_wanas_voice(FIRST_VOICE_REPLY, is_welcome=True)
+        st.session_state.messages.append({"role": "assistant", "content": FIRST_VOICE_REPLY, "audio": audio_bytes})
+    else:
+        url_ctx = fetch_urls_context(user_text) if user_text else ""
+        history_text = "\n".join(f"{'الزائر' if m['role'] == 'user' else 'ونس'}: {m['content']}" for m in st.session_state.messages[-8:])
+        if user_audio_bytes:
+            full_prompt = f"المحادثة السابقة:\n{history_text}\n\nاسمع الرسالة الصوتية المرفقة من الزائر ورد عليه."
         else:
-            url_ctx = fetch_urls_context(user_text) if user_text else ""
-            history_text = "\n".join(f"{'الزائر' if m['role'] == 'user' else 'ونس'}: {m['content']}" for m in st.session_state.messages[-8:])
-            if user_audio_bytes:
-                full_prompt = f"المحادثة السابقة:\n{history_text}\n\nاسمع الرسالة الصوتية المرفقة من الزائر ورد عليه."
-            else:
-                full_prompt = f"{url_ctx}\n\nالمحادثة:\n{history_text}" if url_ctx else f"المحادثة:\n{history_text}"
+            full_prompt = f"{url_ctx}\n\nالمحادثة:\n{history_text}" if url_ctx else f"المحادثة:\n{history_text}"
 
-            with st.spinner("ونس بيفكر..."):
-                reply = ask_wanas(full_prompt, audio_bytes=user_audio_bytes)
-                st.markdown(reply)
-                audio_bytes = None
-                if voice_reply:
-                    audio_bytes, audio_err = generate_wanas_voice(reply, is_welcome=False)
-                    if audio_bytes:
-                        st.audio(audio_bytes, format="audio/mp3", autoplay=True)
-                    elif audio_err:
-                        st.warning(audio_err)
+        with st.spinner("ونس بيفكر..."):
+            reply = ask_wanas(full_prompt, audio_bytes=user_audio_bytes)
+            audio_bytes = None
+            if voice_reply:
+                audio_bytes, _ = generate_wanas_voice(reply, is_welcome=False)
 
-            save_to_wanas_log("رد ونس", reply)
-            st.session_state.messages.append({"role": "assistant", "content": reply, "audio": audio_bytes})
+        save_to_wanas_log("رد ونس", reply)
+        st.session_state.messages.append({"role": "assistant", "content": reply, "audio": audio_bytes})
 
-if st.session_state.chat_mode == "text":
-    if prompt := st.chat_input("اكتب رسالتك هنا..."):
-        handle_interaction(user_text=prompt, voice_reply=False)
+    st.session_state.audio_counter += 1
+    st.rerun()
 
-elif st.session_state.chat_mode == "voice":
-    audio_file = st.audio_input("اضغط على الميكروفون واتكلم مع ونس")
-    if audio_file is not None:
-        audio_bytes = audio_file.getvalue()
-        audio_id = hash(audio_bytes)
-        if audio_id != st.session_state.last_audio_id:
-            st.session_state.last_audio_id = audio_id
-            handle_interaction(user_audio_bytes=audio_bytes, voice_reply=True)
+audio_file = st.audio_input(
+    "اضغط على الميكروفون واتكلم مع ونس",
+    key=f"voice_input_{st.session_state.audio_counter}"
+)
+if audio_file is not None:
+    audio_bytes = audio_file.getvalue()
+    handle_interaction(user_audio_bytes=audio_bytes, voice_reply=True)
+
+if prompt := st.chat_input("أو اكتب رسالتك هنا..."):
+    handle_interaction(user_text=prompt, voice_reply=False)
