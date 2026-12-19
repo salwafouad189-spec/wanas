@@ -28,6 +28,9 @@ if not API_KEY:
 
 FISH_API_KEY = st.secrets.get("FISH_API_KEY", os.environ.get("FISH_API_KEY", ""))
 FISH_VOICE_ID = "a86ea6e6f44e4df9977a4083fa8e8da0"
+WANAS_SHEET_URL = st.secrets.get("WANAS_SHEET_URL", os.environ.get("WANAS_SHEET_URL", "حطي_الرابط_هنا"))
+SALWA_PIN = st.secrets.get("SALWA_PIN", "1234")
+
 client = genai.Client(api_key=API_KEY)
 
 WEBSITE_URL = "https://sites.google.com/view/salwafouad/home"
@@ -37,7 +40,6 @@ FIRST_VOICE_REPLY = (
     "بس خلي بالك أنا صحيح صغير بس شاطر جدا وبعرف أتكلم عربي وإنجليزي كمان يعني ما يغركش سني "
     "دكتورة سلوى دايما مشغولة بالمذاكرة والأبحاث بتاعتها في الاقتصاد بجامعة العاصمة وبتشتغل على حاجات حلوة أوي ومبادرات وأفكار جديدة بس بصراحة مش بتقولي كل الأسرار "
     "أنا قاعد زهقان من بدري طول النهار هي سايباني ومشغولة في أبحاثها ومشغولة في الجامعة بتاعتها "
-    "خلاص أنا هسيب الفويس دلوقتي وأكلمك بقى شات بالكتابة عشان ما تزهقش مني "
     "عرفني بقى باسم حضرتك الأول عشان نبدأ ندردش سوا"
 )
 
@@ -60,14 +62,41 @@ SYSTEM_PROMPT = (
 
 MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite"]
 
-def get_first_voice_audio():
-    if os.path.exists("welcome.mp3"):
+def save_to_wanas_log(source, content):
+    if not WANAS_SHEET_URL or "حطي_الرابط_هنا" in WANAS_SHEET_URL:
+        return
+    try:
+        payload = json.dumps({"source": source, "content": content}).encode("utf-8")
+        req = urllib.request.Request(
+            WANAS_SHEET_URL,
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST"
+        )
+        urllib.request.urlopen(req, timeout=10).read()
+    except Exception:
+        pass
+
+def get_new_updates():
+    if not WANAS_SHEET_URL or "حطي_الرابط_هنا" in WANAS_SHEET_URL:
+        return []
+    try:
+        sep = "&" if "?" in WANAS_SHEET_URL else "?"
+        req = urllib.request.Request(f"{WANAS_SHEET_URL}{sep}mark=yes", method="GET")
+        with urllib.request.urlopen(req, timeout=12) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return data.get("items", [])
+    except Exception:
+        return []
+
+def generate_wanas_voice(text, is_welcome=False):
+    if is_welcome and os.path.exists("welcome.mp3"):
         with open("welcome.mp3", "rb") as f:
             return f.read(), None
     if not FISH_API_KEY:
         return None, "مفتاح FISH_API_KEY مش متضاف في إعدادات Secrets في Streamlit"
     payload = json.dumps({
-        "text": FIRST_VOICE_REPLY,
+        "text": text,
         "reference_id": FISH_VOICE_ID,
         "format": "mp3"
     }).encode("utf-8")
@@ -89,13 +118,19 @@ def get_first_voice_audio():
     except Exception as e:
         return None, f"تعذر تشغيل الصوت: {str(e)[:80]}"
 
-def ask_wanas(full_prompt):
+def ask_wanas(full_prompt, audio_bytes=None):
     last_err = ""
+    contents = full_prompt
+    if audio_bytes:
+        contents = [
+            full_prompt,
+            types.Part.from_bytes(data=audio_bytes, mime_type="audio/wav")
+        ]
     for model_name in MODELS:
         try:
             resp = client.models.generate_content(
                 model=model_name,
-                contents=full_prompt,
+                contents=contents,
                 config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT)
             )
             text = (resp.text or "").strip()
@@ -125,6 +160,19 @@ def fetch_urls_context(text):
             blocks.append(f"[تعذر فتح الموقع {url}: {str(e)[:80]}]")
     return "\n\n".join(blocks)
 
+with st.sidebar:
+    st.subheader("سجل د. سلوى")
+    pin_input = st.text_input("الرقم السري", type="password")
+    if pin_input == SALWA_PIN:
+        if st.button("عرض التحديثات الجديدة", use_container_width=True):
+            updates = get_new_updates()
+            if updates:
+                st.success(f"عندك {len(updates)} تحديث جديد")
+                for item in updates:
+                    st.write(f"[{item['time']}] ({item['source']}): {item['content']}")
+            else:
+                st.info("مفيش تحديثات جديدة دلوقتي")
+
 col1, col2 = st.columns([1, 4], vertical_alignment="center")
 with col1:
     if ICON_PATH:
@@ -136,6 +184,21 @@ with col2:
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
+if "chat_mode" not in st.session_state:
+    st.session_state.chat_mode = None
+
+if "last_audio_id" not in st.session_state:
+    st.session_state.last_audio_id = None
+
+st.write("أهلاً بحضرتك تحب تكلمني بالصوت ولا تفضل تكتب لي؟")
+mode_col1, mode_col2 = st.columns(2)
+with mode_col1:
+    if st.button("أتكلم بالصوت 🎙️", use_container_width=True):
+        st.session_state.chat_mode = "voice"
+with mode_col2:
+    if st.button("أكتب رسالة ✍️", use_container_width=True):
+        st.session_state.chat_mode = "text"
+
 for msg in st.session_state.messages:
     avatar = ICON_PATH if msg["role"] == "assistant" else None
     with st.chat_message(msg["role"], avatar=avatar):
@@ -143,10 +206,13 @@ for msg in st.session_state.messages:
         if msg.get("audio"):
             st.audio(msg["audio"], format="audio/mp3")
 
-if prompt := st.chat_input("اكتب رسالتك هنا..."):
-    st.session_state.messages.append({"role": "user", "content": prompt})
+def handle_interaction(user_text=None, user_audio_bytes=None, voice_reply=False):
+    display_text = user_text if user_text else "🎙️ رسالة صوتية من الزائر"
+    st.session_state.messages.append({"role": "user", "content": display_text})
     with st.chat_message("user"):
-        st.markdown(prompt)
+        st.markdown(display_text)
+
+    save_to_wanas_log("زائر ونس", display_text)
 
     avatar = ICON_PATH
     is_first_reply = len(st.session_state.messages) == 1
@@ -154,7 +220,7 @@ if prompt := st.chat_input("اكتب رسالتك هنا..."):
     with st.chat_message("assistant", avatar=avatar):
         if is_first_reply:
             with st.spinner("ونس بيرد عليك..."):
-                audio_bytes, audio_err = get_first_voice_audio()
+                audio_bytes, audio_err = generate_wanas_voice(FIRST_VOICE_REPLY, is_welcome=True)
                 st.markdown(FIRST_VOICE_REPLY)
                 if audio_bytes:
                     st.audio(audio_bytes, format="audio/mp3", autoplay=True)
@@ -162,10 +228,36 @@ if prompt := st.chat_input("اكتب رسالتك هنا..."):
                     st.warning(audio_err)
             st.session_state.messages.append({"role": "assistant", "content": FIRST_VOICE_REPLY, "audio": audio_bytes})
         else:
-            url_ctx = fetch_urls_context(prompt)
+            url_ctx = fetch_urls_context(user_text) if user_text else ""
             history_text = "\n".join(f"{'الزائر' if m['role'] == 'user' else 'ونس'}: {m['content']}" for m in st.session_state.messages[-8:])
-            full_prompt = f"{url_ctx}\n\nالمحادثة:\n{history_text}" if url_ctx else f"المحادثة:\n{history_text}"
+            if user_audio_bytes:
+                full_prompt = f"المحادثة السابقة:\n{history_text}\n\nاسمع الرسالة الصوتية المرفقة من الزائر ورد عليه."
+            else:
+                full_prompt = f"{url_ctx}\n\nالمحادثة:\n{history_text}" if url_ctx else f"المحادثة:\n{history_text}"
+
             with st.spinner("ونس بيفكر..."):
-                reply = ask_wanas(full_prompt)
+                reply = ask_wanas(full_prompt, audio_bytes=user_audio_bytes)
                 st.markdown(reply)
-            st.session_state.messages.append({"role": "assistant", "content": reply})
+                audio_bytes = None
+                if voice_reply:
+                    audio_bytes, audio_err = generate_wanas_voice(reply, is_welcome=False)
+                    if audio_bytes:
+                        st.audio(audio_bytes, format="audio/mp3", autoplay=True)
+                    elif audio_err:
+                        st.warning(audio_err)
+
+            save_to_wanas_log("رد ونس", reply)
+            st.session_state.messages.append({"role": "assistant", "content": reply, "audio": audio_bytes})
+
+if st.session_state.chat_mode == "text":
+    if prompt := st.chat_input("اكتب رسالتك هنا..."):
+        handle_interaction(user_text=prompt, voice_reply=False)
+
+elif st.session_state.chat_mode == "voice":
+    audio_file = st.audio_input("اضغط على الميكروفون واتكلم مع ونس")
+    if audio_file is not None:
+        audio_bytes = audio_file.getvalue()
+        audio_id = hash(audio_bytes)
+        if audio_id != st.session_state.last_audio_id:
+            st.session_state.last_audio_id = audio_id
+            handle_interaction(user_audio_bytes=audio_bytes, voice_reply=True)
