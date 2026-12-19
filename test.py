@@ -235,12 +235,13 @@ def handle_interaction(user_text=None, user_audio_bytes=None, voice_reply=False)
     st.rerun()
 
 audio_file = st.audio_input(
-    "اضغط على الميكروفون واتكلم مع ونس",
+    "اضغط على الميكروفون واتكلم وبعدها اضغط علامة المربع للإيقاف",
     key=f"voice_input_{st.session_state.audio_counter}"
 )
 if audio_file is not None:
-    audio_bytes = audio_file.getvalue()
-    handle_interaction(user_audio_bytes=audio_bytes, voice_reply=True)
+    if st.button("إرسال الرسالة الصوتية 📤", use_container_width=True, type="primary"):
+        audio_bytes = audio_file.getvalue()
+        handle_interaction(user_audio_bytes=audio_bytes, voice_reply=True)
 
 if prompt := st.chat_input("أو اكتب رسالتك هنا..."):
     handle_interaction(user_text=prompt, voice_reply=False)
