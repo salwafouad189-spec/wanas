@@ -21,6 +21,20 @@ ICON_PATH = find_icon()
 
 st.set_page_config(page_title="Wanas | وَنَس", page_icon=ICON_PATH or "🤖", layout="centered")
 
+st.markdown(
+    """
+    <style>
+    footer {visibility: hidden; display: none !important;}
+    #MainMenu {visibility: hidden; display: none !important;}
+    [data-testid="stStatusWidget"] {visibility: hidden; display: none !important;}
+    [data-testid="manage-app-button"] {visibility: hidden; display: none !important;}
+    [class*="viewerBadge"] {visibility: hidden; display: none !important;}
+    .stAppDeployButton {visibility: hidden; display: none !important;}
+    </style>
+    """,
+    unsafe_allow_html=True
+)
+
 API_KEY = st.secrets.get("GEMINI_API_KEY", os.environ.get("GEMINI_API_KEY", ""))
 if not API_KEY:
     st.error("مفتاح GEMINI_API_KEY مش متضاف في إعدادات Secrets.")
