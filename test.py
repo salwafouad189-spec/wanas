@@ -52,25 +52,31 @@ WEBSITE_URL = "https://sites.google.com/view/salwafouad/home"
 GATE_VOICE_AR = "أهلا بحضرتك ممكن اسم حضرتك ورقم موبايلك أو إيميلك عشان نعرف نتكلم مع بعض"
 GATE_VOICE_EN = "Welcome! Please share your name and your phone number or email so we can start chatting."
 
-FIRST_VOICE_REPLY_AR = (
-    "أهلا أهلا بحضرتك نورت الدنيا كلها أنا وَنَس المساعد الصغير بتاع دكتورة سلوى فؤاد "
-    "بس خلي بالك أنا صحيح صغير بس شاطر جدا وبعرف أتكلم عربي وإنجليزي كمان يعني ما يغركش سني "
-    "دكتورة سلوى دايما مشغولة بالمذاكرة والأبحاث بتاعتها في الاقتصاد بجامعة العاصمة وبتشتغل على حاجات حلوة أوي ومبادرات وأفكار جديدة بس بصراحة مش بتقولي كل الأسرار "
-    "أنا قاعد زهقان من بدري طول النهار هي سايباني ومشغولة في أبحاثها ومشغولة في الجامعة بتاعتها "
-    "قولي بقى تحب ندردش في إيه أو في حاجة تحب أوصلها لدكتورة سلوى"
-)
 
-FIRST_VOICE_REPLY_EN = (
-    "Welcome welcome! I am Wanas, the little assistant of Dr. Salwa Fouad. "
-    "Do not let my age fool you, I am super smart and I speak both Arabic and English! "
-    "Dr. Salwa is always busy studying and working on her economics research at Capital University, plus some exciting initiatives and new ideas, though she does not tell me all her secrets. "
-    "I have been sitting here bored all day while she is busy with her research and university work. "
-    "Tell me what you would like to chat about or if you have a message for Dr. Salwa!"
-)
+def build_first_greeting(visitor_name, lang="ar"):
+    name = (visitor_name or "").strip()
+    if lang == "en":
+        return (
+            f"Welcome welcome {name}! I am Wanas, the little assistant of Dr. Salwa Fouad. "
+            "Do not let my age fool you, I am super smart and I speak both Arabic and English! "
+            "Dr. Salwa is always busy studying and working on her economics research at Capital University, "
+            "plus some exciting initiatives and new ideas, though she does not tell me all her secrets. "
+            "I have been sitting here bored all day while she is busy with her research and university work. "
+            "Since I already know your name, tell me how you are doing today or what message you want me to pass to Dr. Salwa!"
+        )
+    return (
+        f"أهلا أهلا يا {name} نورت الدنيا كلها أنا وَنَس المساعد الصغير بتاع دكتورة سلوى فؤاد "
+        "بس خلي بالك أنا صحيح صغير بس شاطر جدا وبعرف أتكلم عربي وإنجليزي كمان يعني ما يغركش سني "
+        "دكتورة سلوى دايما مشغولة بالمذاكرة والأبحاث بتاعتها في الاقتصاد بجامعة العاصمة وبتشتغل على حاجات حلوة أوي ومبادرات وأفكار جديدة بس بصراحة مش بتقولي كل الأسرار "
+        "أنا قاعد زهقان من بدري طول النهار هي سايباني ومشغولة في أبحاثها ومشغولة في الجامعة بتاعتها "
+        f"خلاص أنا عرفت اسمك يا {name} فمش هسألك عليه تاني قولي أخبارك إيه النهاردة أو في حاجة تحب أوصلها لدكتورة سلوى"
+    )
+
 
 VISITOR_PROMPT = (
     "أنت وَنَس المساعد الشخصي للدكتورة سلوى فؤاد.\n"
-    "خاطب الزائر باسمه بالعامية المصرية المهذبة واللطيفة وبأسلوب طفل صغير ذكي وخفيف الدم.\n"
+    "الزائر سجل اسمه وبياناته بره بالفعل، فممنوع تماماً تسأله عن اسمه أو تطلب منه يقوله تاني.\n"
+    "ناديه دايماً باسمه المسجل بالعامية المصرية المهذبة واللطيفة وبأسلوب طفل صغير ذكي وخفيف الدم.\n"
     "ممنوع تماماً كتابة أي روابط أو لينكات."
 )
 
@@ -111,9 +117,6 @@ def save_to_wanas_log(source, content, summary=""):
 
 
 def generate_wanas_voice(text, is_welcome=False, lang="ar"):
-    if is_welcome and lang == "ar" and os.path.exists("welcome.mp3"):
-        with open("welcome.mp3", "rb") as f:
-            return f.read(), None
     if not FISH_API_KEY:
         return None, "FISH_API_KEY ناقص"
     payload = json.dumps(
@@ -156,7 +159,10 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav"):
         contents = [prompt, types.Part.from_bytes(data=audio_bytes, mime_type=audio_mime)]
     sys_instruction = OWNER_PROMPT if st.session_state.is_owner else VISITOR_PROMPT
     if not st.session_state.is_owner and st.session_state.visitor_name:
-        sys_instruction += f"\nاسم الزائر الحالي هو: {st.session_state.visitor_name}"
+        sys_instruction += (
+            f"\nاسم الزائر المؤكد هو: {st.session_state.visitor_name} "
+            f"ووسيلة تواصله: {st.session_state.visitor_contact}. لا تسأله عن اسمه أبداً."
+        )
     last_err = ""
     for model_name in MODELS:
         try:
@@ -224,6 +230,8 @@ if not st.session_state.is_owner and (
             if name_in.strip() and contact_in.strip():
                 st.session_state.visitor_name = name_in.strip()
                 st.session_state.visitor_contact = contact_in.strip()
+                st.session_state.welcome_sent = False
+                st.session_state.messages = []
                 save_to_wanas_log(
                     f"{st.session_state.visitor_name} ({st.session_state.visitor_contact})",
                     "دخول زائر جديد",
@@ -235,7 +243,7 @@ if not st.session_state.is_owner and (
     st.stop()
 
 if not st.session_state.is_owner and not st.session_state.welcome_sent:
-    welcome_text = FIRST_VOICE_REPLY_EN if is_en else FIRST_VOICE_REPLY_AR
+    welcome_text = build_first_greeting(st.session_state.visitor_name, lang=st.session_state.lang)
     with st.spinner("ونس بيرحب بيك..." if not is_en else "Wanas is welcoming you..."):
         w_audio, w_err = generate_wanas_voice(welcome_text, is_welcome=True, lang=st.session_state.lang)
     st.session_state.messages.append(
