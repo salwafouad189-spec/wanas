@@ -10,6 +10,7 @@ import streamlit as st
 from google import genai
 from google.genai import types
 
+
 def find_icon():
     files = os.listdir(".")
     for ext in (".png", ".webp", ".jpg", ".jpeg"):
@@ -18,9 +19,14 @@ def find_icon():
                 return f
     return None
 
+
 ICON_PATH = find_icon()
 
-st.set_page_config(page_title="Wanas | وَنَس", page_icon=ICON_PATH or "🤖", layout="centered")
+st.set_page_config(
+    page_title="Wanas | وَنَس",
+    page_icon=ICON_PATH or "🤖",
+    layout="centered",
+)
 
 st.markdown(
     """
@@ -43,7 +49,7 @@ st.markdown(
     }
     </style>
     """,
-    unsafe_allow_html=True
+    unsafe_allow_html=True,
 )
 
 API_KEY = st.secrets.get("GEMINI_API_KEY", os.environ.get("GEMINI_API_KEY", ""))
@@ -53,6 +59,7 @@ if not API_KEY:
 
 FISH_API_KEY = st.secrets.get("FISH_API_KEY", os.environ.get("FISH_API_KEY", ""))
 FISH_VOICE_ID = "a86ea6e6f44e4df9977a4083fa8e8da0"
+OWNER_PASSCODE = st.secrets.get("OWNER_PASSCODE", os.environ.get("OWNER_PASSCODE", ""))
 WANAS_SHEET_URL = "https://script.google.com/macros/s/AKfycbzmimC1j6257nwmj3ZtQYsv1MpeNi1Upca7SyJD6gxDCtDL41xIqAxukH2YpzeeJNDMww/exec"
 
 client = genai.Client(api_key=API_KEY)
@@ -76,7 +83,7 @@ FIRST_VOICE_REPLY_EN = (
     "Tell me your name first so we can start chatting!"
 )
 
-SYSTEM_PROMPT = (
+VISITOR_PROMPT = (
     "أنت وَنَس (Wanas) المساعد الشخصي للدكتورة سلوى فؤاد.\n"
     "الشخص اللي بيكلمك دلوقتي زائر من الناس مش سلوى نفسها فماتناديش عليه باسم سلوى أبداً.\n"
     "لو الزائر كلمك بالعربي اتكلم معاه بالعامية المصرية الطبيعية بأسلوب طفل صغير مهذب ولذيذ وخفيف الدم ويقول للزائر حضرتك أو يا فندم.\n"
@@ -94,7 +101,14 @@ SYSTEM_PROMPT = (
     "رد على الناس في حدود اللي تعرفه بذكاء وخفة دم ومن غير رغي."
 )
 
-MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-3.5-flash-lite"]
+OWNER_PROMPT = (
+    "أنت وَنَس (Wanas) المساعد الشخصي المخلص للدكتورة سلوى فؤاد.\n"
+    "المتحدثة الآن هي الدكتورة سلوى فؤاد نفسها (باحثة دكتوراه في الاقتصاد بجامعة العاصمة)، فخاطبها مباشرة وباحترام وود دون أسلوب الزوار.\n"
+    "تحدث معها بالعامية المصرية الطبيعية أو بالإنجليزية حسب لغتها، وكن مختصراً وعملياً.\n"
+    "ممنوع تماماً كتابة أي روابط أو لينكات في كلامك."
+)
+
+MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
 
 if "lang" not in st.session_state:
     st.session_state.lang = "ar"
@@ -102,7 +116,34 @@ if "lang" not in st.session_state:
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
+if "is_owner" not in st.session_state:
+    st.session_state.is_owner = False
+
+if "voice_on_text" not in st.session_state:
+    st.session_state.voice_on_text = True
+
 is_en = st.session_state.lang == "en"
+
+
+def load_local_memory():
+    if os.path.exists("wanas_memory.json"):
+        try:
+            with open("wanas_memory.json", "r", encoding="utf-8") as f:
+                data = json.load(f)
+            return json.dumps(data, ensure_ascii=False)[:2000]
+        except Exception:
+            return ""
+    return ""
+
+
+def get_system_prompt():
+    base = OWNER_PROMPT if st.session_state.is_owner else VISITOR_PROMPT
+    if st.session_state.is_owner:
+        mem = load_local_memory()
+        if mem:
+            return f"{base}\nمرجع ذاكرة محلي:\n{mem}"
+    return base
+
 
 def save_to_wanas_log(source, content):
     if not WANAS_SHEET_URL:
@@ -112,10 +153,11 @@ def save_to_wanas_log(source, content):
             WANAS_SHEET_URL,
             json={"source": source, "content": content},
             timeout=10,
-            allow_redirects=True
+            allow_redirects=True,
         )
     except Exception:
         pass
+
 
 def generate_wanas_voice(text, is_welcome=False, lang="ar"):
     if is_welcome and lang == "ar" and os.path.exists("welcome.mp3"):
@@ -123,20 +165,22 @@ def generate_wanas_voice(text, is_welcome=False, lang="ar"):
             return f.read(), None
     if not FISH_API_KEY:
         return None, "Missing FISH_API_KEY"
-    payload = json.dumps({
-        "text": text,
-        "reference_id": FISH_VOICE_ID,
-        "format": "mp3"
-    }).encode("utf-8")
+    payload = json.dumps(
+        {
+            "text": text,
+            "reference_id": FISH_VOICE_ID,
+            "format": "mp3",
+        }
+    ).encode("utf-8")
     req = urllib.request.Request(
         "https://api.fish.audio/v1/tts",
         data=payload,
         headers={
             "Authorization": f"Bearer {FISH_API_KEY}",
             "Content-Type": "application/json",
-            "model": "s3-pro-free"
+            "model": "s3-pro-free",
         },
-        method="POST"
+        method="POST",
     )
     try:
         with urllib.request.urlopen(req, timeout=25) as resp:
@@ -146,20 +190,22 @@ def generate_wanas_voice(text, is_welcome=False, lang="ar"):
     except Exception as e:
         return None, f"Audio error: {str(e)[:80]}"
 
+
 def ask_wanas(full_prompt, audio_bytes=None, audio_mime="audio/wav"):
     last_err = ""
     contents = full_prompt
     if audio_bytes:
         contents = [
             full_prompt,
-            types.Part.from_bytes(data=audio_bytes, mime_type=audio_mime)
+            types.Part.from_bytes(data=audio_bytes, mime_type=audio_mime),
         ]
+    sys_prompt = get_system_prompt()
     for model_name in MODELS:
         try:
             resp = client.models.generate_content(
                 model=model_name,
                 contents=contents,
-                config=types.GenerateContentConfig(system_instruction=SYSTEM_PROMPT)
+                config=types.GenerateContentConfig(system_instruction=sys_prompt),
             )
             text = (resp.text or "").strip()
             if text:
@@ -167,7 +213,12 @@ def ask_wanas(full_prompt, audio_bytes=None, audio_mime="audio/wav"):
         except Exception as e:
             last_err = str(e)[:120]
             time.sleep(0.5)
-    return f"Sorry network is busy please try again ({last_err})" if is_en else f"معلش الشبكة عليها ضغط دلوقتي جرب تبعتلي تاني بعد ثانية ({last_err})"
+    return (
+        f"Sorry network is busy please try again ({last_err})"
+        if is_en
+        else f"معلش الشبكة عليها ضغط دلوقتي جرب تبعتلي تاني بعد ثانية ({last_err})"
+    )
+
 
 def fetch_urls_context(text):
     urls = re.findall(r"https?://[^\s<>\"']+", text or "")
@@ -188,14 +239,36 @@ def fetch_urls_context(text):
             blocks.append(f"[Could not open {url}: {str(e)[:80]}]")
     return "\n\n".join(blocks)
 
+
 with st.sidebar:
     st.subheader("Dr. Salwa Fouad | د. سلوى فؤاد")
-    st.write("تواصل مع د. سلوى واطلع على ملفاتها وأبحاثها" if not is_en else "Contact Dr. Salwa and explore her files and research")
+    st.write(
+        "تواصل مع د. سلوى واطلع على ملفاتها وأبحاثها"
+        if not is_en
+        else "Contact Dr. Salwa and explore her files and research"
+    )
     st.link_button(
         "🌐 Official Website & Files | الموقع الرسمي والملفات",
         WEBSITE_URL,
-        use_container_width=True
+        use_container_width=True,
     )
+    st.session_state.voice_on_text = st.toggle(
+        "الرد الصوتي للرسائل النصية" if not is_en else "Voice reply for text",
+        value=st.session_state.voice_on_text,
+    )
+    if not st.session_state.is_owner:
+        code = st.text_input("رمز المالك" if not is_en else "Owner code", type="password")
+        if st.button("تفعيل وضع المالك" if not is_en else "Enable owner mode"):
+            if OWNER_PASSCODE and code == OWNER_PASSCODE:
+                st.session_state.is_owner = True
+                st.rerun()
+            else:
+                st.warning("الرمز غير صحيح." if not is_en else "Invalid passcode.")
+    else:
+        st.success("وضع المالك مفعل" if not is_en else "Owner mode active")
+        if st.button("خروج لوضع الزائر" if not is_en else "Switch to visitor"):
+            st.session_state.is_owner = False
+            st.rerun()
 
 toggle_label = "عربي" if is_en else "EN"
 if st.button(toggle_label, key="lang_toggle"):
@@ -215,16 +288,18 @@ for idx, msg in enumerate(st.session_state.messages):
     with st.chat_message(msg["role"], avatar=avatar):
         st.markdown(msg["content"])
         if msg.get("audio"):
-            is_latest = (idx == len(st.session_state.messages) - 1)
+            is_latest = idx == len(st.session_state.messages) - 1
             st.audio(msg["audio"], format="audio/mp3", autoplay=is_latest)
+
 
 def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/wav", voice_reply=False):
     default_voice_label = "🎙️ Voice message from visitor" if is_en else "🎙️ رسالة صوتية من الزائر"
     display_text = user_text if user_text else default_voice_label
     st.session_state.messages.append({"role": "user", "content": display_text})
-    save_to_wanas_log("زائر ونس", display_text)
+    log_source = "مالك ونس" if st.session_state.is_owner else "زائر ونس"
+    save_to_wanas_log(log_source, display_text)
 
-    is_first_reply = len(st.session_state.messages) == 1
+    is_first_reply = len(st.session_state.messages) == 1 and not st.session_state.is_owner
 
     if is_first_reply:
         welcome_text = FIRST_VOICE_REPLY_EN if is_en else FIRST_VOICE_REPLY_AR
@@ -235,24 +310,36 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
         st.session_state.messages.append({"role": "assistant", "content": welcome_text, "audio": audio_bytes})
     else:
         url_ctx = fetch_urls_context(user_text) if user_text else ""
-        history_text = "\n".join(f"{'الزائر' if m['role'] == 'user' else 'ونس'}: {m['content']}" for m in st.session_state.messages[-8:])
-        lang_hint = "لغة الواجهة الحالية هي الإنجليزية فرد بالإنجليزية إلا لو الزائر اتكلم عربي." if is_en else "لغة الواجهة الحالية هي العربية فرد بالعربية إلا لو الزائر اتكلم إنجليزي."
+        history_text = "\n".join(
+            f"{'المتحدث' if m['role'] == 'user' else 'ونس'}: {m['content']}"
+            for m in st.session_state.messages[-8:]
+        )
+        lang_hint = (
+            "لغة الواجهة الحالية هي الإنجليزية فرد بالإنجليزية إلا لو المتحدث تكلم عربي."
+            if is_en
+            else "لغة الواجهة الحالية هي العربية فرد بالعربية إلا لو المتحدث تكلم إنجليزي."
+        )
         if user_audio_bytes:
-            full_prompt = f"{lang_hint}\nالمحادثة السابقة:\n{history_text}\n\nاسمع الرسالة الصوتية المرفقة من الزائر ورد عليه."
+            full_prompt = f"{lang_hint}\nالمحادثة السابقة:\n{history_text}\n\nاسمع الرسالة الصوتية المرفقة ورد عليها."
         else:
-            full_prompt = f"{lang_hint}\n{url_ctx}\n\nالمحادثة:\n{history_text}" if url_ctx else f"{lang_hint}\nالمحادثة:\n{history_text}"
+            full_prompt = (
+                f"{lang_hint}\n{url_ctx}\n\nالمحادثة:\n{history_text}"
+                if url_ctx
+                else f"{lang_hint}\nالمحادثة:\n{history_text}"
+            )
 
         spinner_msg = "Wanas is thinking..." if is_en else "ونس بيفكر..."
         with st.spinner(spinner_msg):
             reply = ask_wanas(full_prompt, audio_bytes=user_audio_bytes, audio_mime=audio_mime)
             audio_bytes = None
-            if voice_reply:
+            if voice_reply or st.session_state.voice_on_text:
                 audio_bytes, _ = generate_wanas_voice(reply, is_welcome=False, lang=st.session_state.lang)
 
         save_to_wanas_log("رد ونس", reply)
         st.session_state.messages.append({"role": "assistant", "content": reply, "audio": audio_bytes})
 
     st.rerun()
+
 
 chat_placeholder = "Type a message or record a voice note..." if is_en else "اكتب رسالتك أو اضغط على الميكروفون..."
 if user_input := st.chat_input(chat_placeholder, accept_audio=True):
@@ -265,7 +352,7 @@ if user_input := st.chat_input(chat_placeholder, accept_audio=True):
             user_text=user_text if user_text else None,
             user_audio_bytes=audio_bytes,
             audio_mime=mime_type,
-            voice_reply=True
+            voice_reply=True,
         )
     elif user_text:
-        handle_interaction(user_text=user_text, voice_reply=False)
+        handle_interaction(user_text=user_text, voice_reply=st.session_state.voice_on_text)
