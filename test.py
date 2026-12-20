@@ -152,7 +152,7 @@ OWNER_PROMPT = (
     "أنت وَنَس المساعد الشخصي للدكتورة سلوى فؤاد. خاطبها مباشرة وباحترام واختصار شديد بدون روابط."
 )
 
-MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash"]
+MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
 
 for k, v in {
     "lang": "ar",
