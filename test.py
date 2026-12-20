@@ -1,9 +1,6 @@
-import html
 import json
 import os
-import re
 import time
-import urllib.error
 import urllib.request
 import requests
 import streamlit as st
@@ -40,6 +37,35 @@ WANAS_SHEET_URL = "https://script.google.com/macros/s/AKfycbwnyu0CrDj0Bl4dL6EJuw
 
 client = genai.Client(api_key=API_KEY)
 WEBSITE_URL = "https://sites.google.com/view/salwafouad/home"
+
+FIRST_VOICE_REPLY_AR = (
+    "أهلا أهلا بحضرتك نورت الدنيا كلها أنا وَنَس المساعد الصغير بتاع دكتورة سلوى فؤاد "
+    "بس خلي بالك أنا صحيح صغير بس شاطر جدا وبعرف أتكلم عربي وإنجليزي كمان يعني ما يغركش سني "
+    "دكتورة سلوى دايما مشغولة بالمذاكرة والأبحاث بتاعتها في الاقتصاد بجامعة العاصمة وبتشتغل على حاجات حلوة أوي ومبادرات وأفكار جديدة بس بصراحة مش بتقولي كل الأسرار "
+    "أنا قاعد زهقان من بدري طول النهار هي سايباني ومشغولة في أبحاثها ومشغولة في الجامعة بتاعتها "
+    "عرفني بقى باسم حضرتك الأول عشان نبدأ ندردش سوا"
+)
+
+FIRST_VOICE_REPLY_EN = (
+    "Welcome welcome! I am Wanas, the little assistant of Dr. Salwa Fouad. "
+    "Do not let my age fool you, I am super smart and I speak both Arabic and English! "
+    "Dr. Salwa is always busy studying and working on her economics research at Capital University, plus some exciting initiatives and new ideas, though she does not tell me all her secrets. "
+    "I have been sitting here bored all day while she is busy with her research and university work. "
+    "Tell me your name first so we can start chatting!"
+)
+
+VISITOR_PROMPT = (
+    "أنت وَنَس (Wanas) المساعد الشخصي للدكتورة سلوى فؤاد.\n"
+    "الشخص اللي بيكلمك دلوقتي زائر من الناس مش سلوى نفسها فماتناديش عليه باسم سلوى أبداً.\n"
+    "لو الزائر كلمك بالعربي اتكلم معاه بالعامية المصرية الطبيعية بأسلوب طفل صغير مهذب ولذيذ وخفيف الدم ويقول للزائر حضرتك أو يا فندم.\n"
+    "لو الزائر كلمك بالإنجليزي رد عليه بالإنجليزي الطبيعي الودود واللطيف.\n"
+    "لو الزائر لسه ماقالش اسمه اسأله عن اسمه بروح حلوة وأول ما يقولك اسمه اندهله باسمه.\n"
+    "ممنوع تماماً كتابة أي روابط أو لينكات في كلامك."
+)
+
+OWNER_PROMPT = (
+    "أنت وَنَس المساعد الشخصي للدكتورة سلوى فؤاد. خاطبها مباشرة وباحترام واختصار بدون روابط."
+)
 
 MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite"]
 
@@ -100,11 +126,7 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav"):
     contents = prompt
     if audio_bytes:
         contents = [prompt, types.Part.from_bytes(data=audio_bytes, mime_type=audio_mime)]
-    sys_instruction = (
-        "أنت وَنَس المساعد الشخصي للدكتورة سلوى فؤاد. رد باختصار ووضوح."
-        if st.session_state.is_owner
-        else "أنت وَنَس المساعد الشخصي للدكتورة سلوى فؤاد. رد بلطف واختصار بدون روابط."
-    )
+    sys_instruction = OWNER_PROMPT if st.session_state.is_owner else VISITOR_PROMPT
     last_err = ""
     for model_name in MODELS:
         try:
@@ -168,11 +190,7 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
 
     is_first = len(st.session_state.messages) == 1 and not st.session_state.is_owner
     if is_first:
-        reply = (
-            "Welcome! I am Wanas, Dr. Salwa Fouad's assistant. Tell me your name first."
-            if is_en
-            else "أهلا بحضرتك أنا وَنَس مساعد دكتورة سلوى فؤاد، عرفني باسم حضرتك الأول."
-        )
+        reply = FIRST_VOICE_REPLY_EN if is_en else FIRST_VOICE_REPLY_AR
         err = None
     else:
         history = "\n".join(f"{m['role']}: {m['content']}" for m in st.session_state.messages[-4:])
@@ -181,7 +199,7 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
             reply, err = ask_wanas(prompt, audio_bytes=user_audio_bytes, audio_mime=audio_mime)
 
     audio_bytes, audio_err = (None, None)
-    if voice_reply or st.session_state.voice_on_text:
+    if voice_reply or st.session_state.voice_on_text or is_first:
         audio_bytes, audio_err = generate_wanas_voice(reply, is_welcome=is_first, lang=st.session_state.lang)
 
     st.session_state.messages.append(
