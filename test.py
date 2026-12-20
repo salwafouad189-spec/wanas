@@ -71,7 +71,7 @@ FIRST_VOICE_REPLY_AR = (
     "بس خلي بالك أنا صحيح صغير بس شاطر جدا وبعرف أتكلم عربي وإنجليزي كمان يعني ما يغركش سني "
     "دكتورة سلوى دايما مشغولة بالمذاكرة والأبحاث بتاعتها في الاقتصاد بجامعة العاصمة وبتشتغل على حاجات حلوة أوي ومبادرات وأفكار جديدة بس بصراحة مش بتقولي كل الأسرار "
     "أنا قاعد زهقان من بدري طول النهار هي سايباني ومشغولة في أبحاثها ومشغولة في الجامعة بتاعتها "
-    "عرفنى بقى باسم حضرتك الأول عشان نبدأ ندردش سوا"
+    "عرفني بقى باسم حضرتك الأول عشان نبدأ ندردش سوا"
 )
 
 FIRST_VOICE_REPLY_EN = (
@@ -151,7 +151,7 @@ def save_to_wanas_log(source, content):
         requests.post(
             WANAS_SHEET_URL,
             json={"source": source, "content": content},
-            timeout=10,
+            timeout=2,
             allow_redirects=True,
         )
     except Exception:
@@ -182,7 +182,7 @@ def generate_wanas_voice(text, is_welcome=False, lang="ar"):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=25) as resp:
+        with urllib.request.urlopen(req, timeout=15) as resp:
             return resp.read(), None
     except urllib.error.HTTPError as e:
         return None, f"Fish Audio error {e.code}"
@@ -211,7 +211,7 @@ def ask_wanas(full_prompt, audio_bytes=None, audio_mime="audio/wav"):
                 return text
         except Exception as e:
             last_err = str(e)[:120]
-            time.sleep(0.5)
+            time.sleep(0.2)
     return (
         f"Sorry network is busy please try again ({last_err})"
         if is_en
@@ -227,13 +227,13 @@ def fetch_urls_context(text):
     for url in urls[:2]:
         try:
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 Wanas/2.0"})
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                raw = resp.read(200000).decode("utf-8", errors="ignore")
+            with urllib.request.urlopen(req, timeout=5) as resp:
+                raw = resp.read(100000).decode("utf-8", errors="ignore")
             cleaned = re.sub(r"(?is)<(script|style|noscript).*?>.*?</\1>", " ", raw)
             cleaned = re.sub(r"(?s)<[^>]+>", " ", cleaned)
             cleaned = re.sub(r"\s+", " ", html.unescape(cleaned)).strip()
             if cleaned:
-                blocks.append(f"[Website {url}]:\n{cleaned[:4000]}")
+                blocks.append(f"[Website {url}]:\n{cleaned[:2500]}")
         except Exception as e:
             blocks.append(f"[Could not open {url}: {str(e)[:80]}]")
     return "\n\n".join(blocks)
@@ -296,7 +296,6 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
     display_text = user_text if user_text else default_voice_label
     st.session_state.messages.append({"role": "user", "content": display_text})
     log_source = "مالك ونس" if st.session_state.is_owner else "زائر ونس"
-    save_to_wanas_log(log_source, display_text)
 
     is_first_reply = len(st.session_state.messages) == 1 and not st.session_state.is_owner
 
@@ -305,13 +304,14 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
         spinner_msg = "Wanas is replying..." if is_en else "ونس بيرد عليك..."
         with st.spinner(spinner_msg):
             audio_bytes, _ = generate_wanas_voice(welcome_text, is_welcome=True, lang=st.session_state.lang)
-        save_to_wanas_log("رد ونس", welcome_text)
         st.session_state.messages.append({"role": "assistant", "content": welcome_text, "audio": audio_bytes})
+        save_to_wanas_log(log_source, display_text)
+        save_to_wanas_log("رد ونس", welcome_text)
     else:
         url_ctx = fetch_urls_context(user_text) if user_text else ""
         history_text = "\n".join(
             f"{'المتحدث' if m['role'] == 'user' else 'ونس'}: {m['content']}"
-            for m in st.session_state.messages[-8:]
+            for m in st.session_state.messages[-4:]
         )
         lang_hint = (
             "لغة الواجهة الحالية هي الإنجليزية فرد بالإنجليزية إلا لو المتحدث تكلم عربي."
@@ -334,8 +334,9 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
             if voice_reply or st.session_state.voice_on_text:
                 audio_bytes, _ = generate_wanas_voice(reply, is_welcome=False, lang=st.session_state.lang)
 
-        save_to_wanas_log("رد ونس", reply)
         st.session_state.messages.append({"role": "assistant", "content": reply, "audio": audio_bytes})
+        save_to_wanas_log(log_source, display_text)
+        save_to_wanas_log("رد ونس", reply)
 
     st.rerun()
 
