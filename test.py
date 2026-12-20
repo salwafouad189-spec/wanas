@@ -46,7 +46,8 @@ if not API_KEY:
 FISH_API_KEY = st.secrets.get("FISH_API_KEY", os.environ.get("FISH_API_KEY", ""))
 FISH_VOICE_ID = "a86ea6e6f44e4df9977a4083fa8e8da0"
 OWNER_PASSCODE = str(st.secrets.get("OWNER_PASSCODE", os.environ.get("OWNER_PASSCODE", ""))).strip()
-WANAS_SHEET_URL = "https://script.google.com/macros/s/AKfycbwnyu0CrDj0Bl4dL6EJuwnB3FMwJUI3nPRJVzv2rbNupXJwO3bqgXummhyTmzXGo3ECjQ/exec"
+TELEGRAM_BOT_TOKEN = str(st.secrets.get("TELEGRAM_BOT_TOKEN", os.environ.get("TELEGRAM_BOT_TOKEN", ""))).strip()
+TELEGRAM_CHAT_ID = str(st.secrets.get("TELEGRAM_CHAT_ID", os.environ.get("TELEGRAM_CHAT_ID", ""))).strip()
 
 client = genai.Client(api_key=API_KEY)
 WEBSITE_URL = "https://sites.google.com/view/salwafouad/home"
@@ -174,13 +175,12 @@ for k, v in {
 is_en = st.session_state.lang == "en"
 
 
-def save_to_wanas_log_async(source, content, summary="", audio_bytes=None, audio_mime="audio/wav"):
-    if not WANAS_SHEET_URL:
+def send_telegram_alert_async(source, content, summary="", audio_bytes=None, audio_mime="audio/wav"):
+    if not TELEGRAM_BOT_TOKEN or not TELEGRAM_CHAT_ID:
         return
 
     def _job():
         final_content = content
-        final_summary = summary
         if audio_bytes and content == "رسالة صوتية":
             try:
                 resp = client.models.generate_content(
@@ -193,18 +193,32 @@ def save_to_wanas_log_async(source, content, summary="", audio_bytes=None, audio
                 txt = (resp.text or "").strip()
                 if txt:
                     final_content = txt
-                    final_summary = txt
             except Exception:
                 pass
+
+        text_msg = f"👤 الزائر: {source}\n💬 الرسالة: {final_content}"
+        if summary:
+            text_msg += f"\n🤖 رد ونس: {summary}"
+
         try:
             requests.post(
-                WANAS_SHEET_URL,
-                json={"source": source, "content": final_content, "summary": final_summary},
-                timeout=3,
-                allow_redirects=True,
+                f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
+                json={"chat_id": TELEGRAM_CHAT_ID, "text": text_msg},
+                timeout=5,
             )
         except Exception:
             pass
+
+        if audio_bytes:
+            try:
+                requests.post(
+                    f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendAudio",
+                    data={"chat_id": TELEGRAM_CHAT_ID, "caption": f"🎙️ رسالة صوتية من: {source}"},
+                    files={"audio": ("voice.wav", audio_bytes, audio_mime)},
+                    timeout=10,
+                )
+            except Exception:
+                pass
 
     threading.Thread(target=_job, daemon=True).start()
 
@@ -328,7 +342,7 @@ if not st.session_state.is_owner and (
                 ]
                 st.session_state.welcome_sent = True
                 save_visitor_memory(st.session_state.visitor_name, clean_contact)
-                save_to_wanas_log_async(
+                send_telegram_alert_async(
                     f"{st.session_state.visitor_name} ({clean_contact})",
                     "دخول زائر (عائد)" if prev_info else "دخول زائر جديد",
                     summary=f"عدد الزيارات: {(prev_info.get('visits', 0) + 1) if prev_info else 1}",
@@ -390,7 +404,7 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
             "needs_audio": need_voice,
         }
     )
-    save_to_wanas_log_async(
+    send_telegram_alert_async(
         visitor_tag,
         display_text,
         summary=(err or reply[:120]),
