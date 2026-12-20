@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import time
 import urllib.request
 import requests
@@ -52,31 +53,101 @@ WEBSITE_URL = "https://sites.google.com/view/salwafouad/home"
 GATE_VOICE_AR = "أهلا بحضرتك ممكن اسم حضرتك ورقم موبايلك أو إيميلك عشان نعرف نتكلم مع بعض"
 GATE_VOICE_EN = "Welcome! Please share your name and your phone number or email so we can start chatting."
 
+VISITORS_MEM_FILE = "visitors_memory.json"
 
-def build_first_greeting(visitor_name, lang="ar"):
+
+def normalize_contact_key(contact):
+    c = (contact or "").strip().lower()
+    if "@" in c:
+        return c
+    digits = re.sub(r"\D", "", c)
+    return digits or c
+
+
+def load_visitors_memory():
+    if os.path.exists(VISITORS_MEM_FILE):
+        try:
+            with open(VISITORS_MEM_FILE, "r", encoding="utf-8") as f:
+                return json.load(f)
+        except Exception:
+            return {}
+    return {}
+
+
+def save_visitor_memory(name, contact, note=""):
+    key = normalize_contact_key(contact)
+    if not key:
+        return
+    mem = load_visitors_memory()
+    entry = mem.get(key, {"name": name, "contact": contact, "visits": 0, "notes": []})
+    entry["name"] = name or entry.get("name", "")
+    entry["contact"] = contact or entry.get("contact", "")
+    entry["visits"] = int(entry.get("visits", 0)) + 1
+    if note:
+        notes = entry.get("notes", [])
+        notes.append(note[:180])
+        entry["notes"] = notes[-5:]
+    mem[key] = entry
+    try:
+        with open(VISITORS_MEM_FILE, "w", encoding="utf-8") as f:
+            json.dump(mem, f, ensure_ascii=False, indent=2)
+    except Exception:
+        pass
+
+
+def get_returning_visitor_info(contact):
+    mem = load_visitors_memory()
+    return mem.get(normalize_contact_key(contact))
+
+
+def is_valid_contact(value):
+    val = (value or "").strip()
+    if not val:
+        return False
+    email_ok = bool(re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$", val))
+    digits = re.sub(r"\D", "", val)
+    phone_ok = bool(re.match(r"^[\d\s+\-()]{8,20}$", val)) and 8 <= len(digits) <= 15
+    return email_ok or phone_ok
+
+
+def build_first_greeting(visitor_name, lang="ar", returning_info=None):
     name = (visitor_name or "").strip()
+    is_returning = bool(returning_info and returning_info.get("visits", 0) > 0)
     if lang == "en":
+        if is_returning:
+            return (
+                f"Welcome back {name}! I remember you from before and I am really happy you came back. "
+                "I am Wanas, Dr. Salwa Fouad's little assistant. "
+                "If you want to ask about economics, everyday life, news, or need help finding something, "
+                "just tell me what is on your mind!"
+            )
         return (
             f"Welcome welcome {name}! I am Wanas, the little assistant of Dr. Salwa Fouad. "
             "Do not let my age fool you, I am super smart and I speak both Arabic and English! "
             "Dr. Salwa is always busy studying and working on her economics research at Capital University, "
             "plus some exciting initiatives and new ideas, though she does not tell me all her secrets. "
-            "I have been sitting here bored all day while she is busy with her research and university work. "
-            "Since I already know your name, tell me how you are doing today or what message you want me to pass to Dr. Salwa!"
+            "If you want to know anything about economics, daily life, or news, I can help you with whatever you need!"
+        )
+    if is_returning:
+        return (
+            f"أهلا بعودتك يا {name} أنا فاكرك كويس ومبسوط جداً إنك رجعت تكلمني تاني "
+            "أنا وَنَس المساعد الصغير بتاع دكتورة سلوى فؤاد "
+            "لو حابب تسألني على حاجة في الاقتصاد أو الحياة العامة أو الأخبار أو أساعدك في أي معلومة قولي على طول"
         )
     return (
         f"أهلا أهلا يا {name} نورت الدنيا كلها أنا وَنَس المساعد الصغير بتاع دكتورة سلوى فؤاد "
         "بس خلي بالك أنا صحيح صغير بس شاطر جدا وبعرف أتكلم عربي وإنجليزي كمان يعني ما يغركش سني "
         "دكتورة سلوى دايما مشغولة بالمذاكرة والأبحاث بتاعتها في الاقتصاد بجامعة العاصمة وبتشتغل على حاجات حلوة أوي ومبادرات وأفكار جديدة بس بصراحة مش بتقولي كل الأسرار "
         "أنا قاعد زهقان من بدري طول النهار هي سايباني ومشغولة في أبحاثها ومشغولة في الجامعة بتاعتها "
-        f"خلاص أنا عرفت اسمك يا {name} فمش هسألك عليه تاني قولي أخبارك إيه النهاردة أو في حاجة تحب أوصلها لدكتورة سلوى"
+        "شوف بقى لو عايز تعرف معلومة عن الاقتصاد أو الحياة العامة أو الأخبار أنا ممكن أساعدك في أي حاجة، تحب نسأل في إيه النهاردة؟"
     )
 
 
 VISITOR_PROMPT = (
     "أنت وَنَس المساعد الشخصي للدكتورة سلوى فؤاد.\n"
-    "الزائر سجل اسمه وبياناته بره بالفعل، فممنوع تماماً تسأله عن اسمه أو تطلب منه يقوله تاني.\n"
-    "ناديه دايماً باسمه المسجل بالعامية المصرية المهذبة واللطيفة وبأسلوب طفل صغير ذكي وخفيف الدم.\n"
+    "الزائر سجل اسمه وبياناته بره بالفعل، فممنوع تسأله عن اسمه أو تذكر إنك مش هتسأله عليه.\n"
+    "خليك حبوب ولطيف وخفيف الدم وبتحب الرغي المفيد؛ لو الزائر سأل في الاقتصاد أو الحياة العامة أو الأخبار أو طلب مساعدة أو معلومة جاوبه ببساطة ووضوح واسأله لو محتاج حاجة تانية أو أجيب له معلومة إيه.\n"
+    "ناديه دايماً باسمه المسجل بالعامية المصرية المهذبة، ولو كان راجع من قبل رحب بيه كشخص فاكره.\n"
     "ممنوع تماماً كتابة أي روابط أو لينكات."
 )
 
@@ -95,6 +166,7 @@ for k, v in {
     "visitor_contact": "",
     "gate_audio": None,
     "welcome_sent": False,
+    "returning_info": None,
 }.items():
     if k not in st.session_state:
         st.session_state[k] = v
@@ -161,8 +233,11 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav"):
     if not st.session_state.is_owner and st.session_state.visitor_name:
         sys_instruction += (
             f"\nاسم الزائر المؤكد هو: {st.session_state.visitor_name} "
-            f"ووسيلة تواصله: {st.session_state.visitor_contact}. لا تسأله عن اسمه أبداً."
+            f"ووسيلة تواصله: {st.session_state.visitor_contact}. ناديه باسمه مباشرة."
         )
+        info = st.session_state.returning_info
+        if info and info.get("notes"):
+            sys_instruction += "\nملاحظات سابقة عنه: " + " | ".join(info["notes"][-3:])
     last_err = ""
     for model_name in MODELS:
         try:
@@ -211,7 +286,7 @@ with col2:
     st.title("Wanas | وَنَس")
 
 if not st.session_state.is_owner and (
-    not st.session_state.visitor_name.strip() or not st.session_state.visitor_contact.strip()
+    not st.session_state.visitor_name.strip() or not is_valid_contact(st.session_state.visitor_contact)
 ):
     gate_text = GATE_VOICE_EN if is_en else GATE_VOICE_AR
     st.info(gate_text)
@@ -227,23 +302,32 @@ if not st.session_state.is_owner and (
         name_in = st.text_input("الاسم" if not is_en else "Your name")
         contact_in = st.text_input("رقم الموبايل أو الإيميل" if not is_en else "Phone number or email")
         if st.form_submit_button("ابدأ الكلام مع ونس" if not is_en else "Start chatting with Wanas"):
-            if name_in.strip() and contact_in.strip():
-                st.session_state.visitor_name = name_in.strip()
-                st.session_state.visitor_contact = contact_in.strip()
+            clean_name = name_in.strip()
+            clean_contact = contact_in.strip()
+            if clean_name and is_valid_contact(clean_contact):
+                prev_info = get_returning_visitor_info(clean_contact)
+                st.session_state.returning_info = prev_info
+                st.session_state.visitor_name = (prev_info.get("name") if prev_info else None) or clean_name
+                st.session_state.visitor_contact = clean_contact
                 st.session_state.welcome_sent = False
                 st.session_state.messages = []
+                save_visitor_memory(st.session_state.visitor_name, clean_contact)
                 save_to_wanas_log(
-                    f"{st.session_state.visitor_name} ({st.session_state.visitor_contact})",
-                    "دخول زائر جديد",
-                    summary="سجل بياناته لبدء المحادثة",
+                    f"{st.session_state.visitor_name} ({clean_contact})",
+                    "دخول زائر (عائد)" if prev_info else "دخول زائر جديد",
+                    summary=f"عدد الزيارات: {(prev_info.get('visits', 0) + 1) if prev_info else 1}",
                 )
                 st.rerun()
             else:
-                st.warning("اكتب اسمك ورقم موبايلك أو إيميلك الأول عشان نبدأ.")
+                st.warning("اكتب اسمك ورقم موبايل صحيح أو بريد إلكتروني صحيح عشان نبدأ.")
     st.stop()
 
 if not st.session_state.is_owner and not st.session_state.welcome_sent:
-    welcome_text = build_first_greeting(st.session_state.visitor_name, lang=st.session_state.lang)
+    welcome_text = build_first_greeting(
+        st.session_state.visitor_name,
+        lang=st.session_state.lang,
+        returning_info=st.session_state.returning_info,
+    )
     with st.spinner("ونس بيرحب بيك..." if not is_en else "Wanas is welcoming you..."):
         w_audio, w_err = generate_wanas_voice(welcome_text, is_welcome=True, lang=st.session_state.lang)
     st.session_state.messages.append(
@@ -277,6 +361,13 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
     prompt = f"المحادثة:\n{history}"
     with st.spinner("ونس بيرد..." if not is_en else "Wanas is replying..."):
         reply, err = ask_wanas(prompt, audio_bytes=user_audio_bytes, audio_mime=audio_mime)
+
+    if not st.session_state.is_owner:
+        save_visitor_memory(
+            st.session_state.visitor_name,
+            st.session_state.visitor_contact,
+            note=display_text,
+        )
 
     audio_bytes, audio_err = (None, None)
     if voice_reply or st.session_state.voice_on_text:
