@@ -25,6 +25,17 @@ st.set_page_config(
     layout="centered",
 )
 
+st.markdown(
+    """
+    <style>
+    footer {visibility: hidden; display: none !important;}
+    #MainMenu {visibility: hidden; display: none !important;}
+    .block-container {padding-top: 3rem !important;}
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
+
 API_KEY = st.secrets.get("GEMINI_API_KEY", os.environ.get("GEMINI_API_KEY", ""))
 if not API_KEY:
     st.error("مفتاح GEMINI_API_KEY مش متضاف في إعدادات Secrets.")
@@ -38,12 +49,15 @@ WANAS_SHEET_URL = "https://script.google.com/macros/s/AKfycbwnyu0CrDj0Bl4dL6EJuw
 client = genai.Client(api_key=API_KEY)
 WEBSITE_URL = "https://sites.google.com/view/salwafouad/home"
 
+GATE_VOICE_AR = "أهلا بحضرتك ممكن اسم حضرتك ورقم موبايلك أو إيميلك عشان نعرف نتكلم مع بعض"
+GATE_VOICE_EN = "Welcome! Please share your name and your phone number or email so we can start chatting."
+
 FIRST_VOICE_REPLY_AR = (
     "أهلا أهلا بحضرتك نورت الدنيا كلها أنا وَنَس المساعد الصغير بتاع دكتورة سلوى فؤاد "
     "بس خلي بالك أنا صحيح صغير بس شاطر جدا وبعرف أتكلم عربي وإنجليزي كمان يعني ما يغركش سني "
     "دكتورة سلوى دايما مشغولة بالمذاكرة والأبحاث بتاعتها في الاقتصاد بجامعة العاصمة وبتشتغل على حاجات حلوة أوي ومبادرات وأفكار جديدة بس بصراحة مش بتقولي كل الأسرار "
     "أنا قاعد زهقان من بدري طول النهار هي سايباني ومشغولة في أبحاثها ومشغولة في الجامعة بتاعتها "
-    "عرفني بقى باسم حضرتك الأول عشان نبدأ ندردش سوا"
+    "قولي بقى تحب ندردش في إيه أو في حاجة تحب أوصلها لدكتورة سلوى"
 )
 
 FIRST_VOICE_REPLY_EN = (
@@ -51,16 +65,13 @@ FIRST_VOICE_REPLY_EN = (
     "Do not let my age fool you, I am super smart and I speak both Arabic and English! "
     "Dr. Salwa is always busy studying and working on her economics research at Capital University, plus some exciting initiatives and new ideas, though she does not tell me all her secrets. "
     "I have been sitting here bored all day while she is busy with her research and university work. "
-    "Tell me your name first so we can start chatting!"
+    "Tell me what you would like to chat about or if you have a message for Dr. Salwa!"
 )
 
 VISITOR_PROMPT = (
-    "أنت وَنَس (Wanas) المساعد الشخصي للدكتورة سلوى فؤاد.\n"
-    "الشخص اللي بيكلمك دلوقتي زائر من الناس مش سلوى نفسها فماتناديش عليه باسم سلوى أبداً.\n"
-    "لو الزائر كلمك بالعربي اتكلم معاه بالعامية المصرية الطبيعية بأسلوب طفل صغير مهذب ولذيذ وخفيف الدم ويقول للزائر حضرتك أو يا فندم.\n"
-    "لو الزائر كلمك بالإنجليزي رد عليه بالإنجليزي الطبيعي الودود واللطيف.\n"
-    "لو الزائر لسه ماقالش اسمه اسأله عن اسمه بروح حلوة وأول ما يقولك اسمه اندهله باسمه.\n"
-    "ممنوع تماماً كتابة أي روابط أو لينكات في كلامك."
+    "أنت وَنَس المساعد الشخصي للدكتورة سلوى فؤاد.\n"
+    "خاطب الزائر باسمه بالعامية المصرية المهذبة واللطيفة وبأسلوب طفل صغير ذكي وخفيف الدم.\n"
+    "ممنوع تماماً كتابة أي روابط أو لينكات."
 )
 
 OWNER_PROMPT = (
@@ -74,7 +85,10 @@ for k, v in {
     "messages": [],
     "is_owner": False,
     "voice_on_text": True,
-    "allow_visitors": True,
+    "visitor_name": "",
+    "visitor_contact": "",
+    "gate_audio": None,
+    "welcome_sent": False,
 }.items():
     if k not in st.session_state:
         st.session_state[k] = v
@@ -89,7 +103,7 @@ def save_to_wanas_log(source, content, summary=""):
         requests.post(
             WANAS_SHEET_URL,
             json={"source": source, "content": content, "summary": summary},
-            timeout=3,
+            timeout=2,
             allow_redirects=True,
         )
     except Exception:
@@ -119,7 +133,21 @@ def generate_wanas_voice(text, is_welcome=False, lang="ar"):
         with urllib.request.urlopen(req, timeout=15) as resp:
             return resp.read(), None
     except Exception as e:
-        return None, f"خطأ صوت: {str(e)[:90]}"
+        return None, f"خطأ صوت: {str(e)[:80]}"
+
+
+def transcribe_audio(audio_bytes, audio_mime):
+    try:
+        resp = client.models.generate_content(
+            model=MODELS[0],
+            contents=[
+                "فرّغ هذه الرسالة الصوتية إلى نص عربي أو إنجليزي بدقة في سطر واحد فقط بدون مقدمات.",
+                types.Part.from_bytes(data=audio_bytes, mime_type=audio_mime),
+            ],
+        )
+        return (resp.text or "").strip()
+    except Exception:
+        return ""
 
 
 def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav"):
@@ -127,6 +155,8 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav"):
     if audio_bytes:
         contents = [prompt, types.Part.from_bytes(data=audio_bytes, mime_type=audio_mime)]
     sys_instruction = OWNER_PROMPT if st.session_state.is_owner else VISITOR_PROMPT
+    if not st.session_state.is_owner and st.session_state.visitor_name:
+        sys_instruction += f"\nاسم الزائر الحالي هو: {st.session_state.visitor_name}"
     last_err = ""
     for model_name in MODELS:
         try:
@@ -139,7 +169,7 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav"):
             if txt:
                 return txt, None
         except Exception as e:
-            last_err = str(e)[:140]
+            last_err = str(e)[:120]
             time.sleep(0.2)
     return (f"تعذر الرد الآن: {last_err}" if last_err else "تعذر الرد الآن."), last_err
 
@@ -148,7 +178,6 @@ with st.sidebar:
     st.subheader("Dr. Salwa Fouad | د. سلوى فؤاد")
     st.link_button("🌐 Official Website", WEBSITE_URL, use_container_width=True)
     st.session_state.voice_on_text = st.toggle("الرد الصوتي", value=st.session_state.voice_on_text)
-    st.session_state.allow_visitors = st.toggle("السماح للزوار", value=st.session_state.allow_visitors)
     if not st.session_state.is_owner:
         code = st.text_input("رمز المالك", type="password").strip()
         if st.button("تفعيل وضع المالك"):
@@ -163,6 +192,11 @@ with st.sidebar:
             st.session_state.is_owner = False
             st.rerun()
 
+if st.button("عربي" if is_en else "EN", key="lang_toggle"):
+    st.session_state.lang = "ar" if is_en else "en"
+    st.session_state.gate_audio = None
+    st.rerun()
+
 col1, col2 = st.columns([1.2, 4.8], vertical_alignment="center")
 with col1:
     if ICON_PATH:
@@ -170,9 +204,44 @@ with col1:
 with col2:
     st.title("Wanas | وَنَس")
 
-if not st.session_state.is_owner and not st.session_state.allow_visitors:
-    st.info("تم إيقاف استقبال الزوار مؤقتًا. فعّلي وضع المالك من القائمة الجانبية.")
+if not st.session_state.is_owner and (
+    not st.session_state.visitor_name.strip() or not st.session_state.visitor_contact.strip()
+):
+    gate_text = GATE_VOICE_EN if is_en else GATE_VOICE_AR
+    st.info(gate_text)
+
+    if st.session_state.gate_audio is None:
+        audio_bytes, _ = generate_wanas_voice(gate_text, is_welcome=False, lang=st.session_state.lang)
+        st.session_state.gate_audio = audio_bytes
+
+    if st.session_state.gate_audio:
+        st.audio(st.session_state.gate_audio, format="audio/mp3", autoplay=True)
+
+    with st.form("visitor_gate"):
+        name_in = st.text_input("الاسم" if not is_en else "Your name")
+        contact_in = st.text_input("رقم الموبايل أو الإيميل" if not is_en else "Phone number or email")
+        if st.form_submit_button("ابدأ الكلام مع ونس" if not is_en else "Start chatting with Wanas"):
+            if name_in.strip() and contact_in.strip():
+                st.session_state.visitor_name = name_in.strip()
+                st.session_state.visitor_contact = contact_in.strip()
+                save_to_wanas_log(
+                    f"{st.session_state.visitor_name} ({st.session_state.visitor_contact})",
+                    "دخول زائر جديد",
+                    summary="سجل بياناته لبدء المحادثة",
+                )
+                st.rerun()
+            else:
+                st.warning("اكتب اسمك ورقم موبايلك أو إيميلك الأول عشان نبدأ.")
     st.stop()
+
+if not st.session_state.is_owner and not st.session_state.welcome_sent:
+    welcome_text = FIRST_VOICE_REPLY_EN if is_en else FIRST_VOICE_REPLY_AR
+    with st.spinner("ونس بيرحب بيك..." if not is_en else "Wanas is welcoming you..."):
+        w_audio, w_err = generate_wanas_voice(welcome_text, is_welcome=True, lang=st.session_state.lang)
+    st.session_state.messages.append(
+        {"role": "assistant", "content": welcome_text, "audio": w_audio, "audio_err": w_err}
+    )
+    st.session_state.welcome_sent = True
 
 for idx, msg in enumerate(st.session_state.messages):
     avatar = ICON_PATH if msg["role"] == "assistant" else None
@@ -185,31 +254,34 @@ for idx, msg in enumerate(st.session_state.messages):
 
 
 def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/wav", voice_reply=False):
-    display_text = user_text or "رسالة صوتية"
+    visitor_tag = (
+        "المالك: د. سلوى فؤاد"
+        if st.session_state.is_owner
+        else f"{st.session_state.visitor_name} ({st.session_state.visitor_contact})"
+    )
+    transcript = ""
+    if user_audio_bytes:
+        transcript = transcribe_audio(user_audio_bytes, audio_mime)
+    display_text = user_text or (transcript if transcript else "رسالة صوتية")
     st.session_state.messages.append({"role": "user", "content": display_text})
 
-    is_first = len(st.session_state.messages) == 1 and not st.session_state.is_owner
-    if is_first:
-        reply = FIRST_VOICE_REPLY_EN if is_en else FIRST_VOICE_REPLY_AR
-        err = None
-    else:
-        history = "\n".join(f"{m['role']}: {m['content']}" for m in st.session_state.messages[-4:])
-        prompt = f"المحادثة:\n{history}"
-        with st.spinner("ونس بيرد..." if not is_en else "Wanas is replying..."):
-            reply, err = ask_wanas(prompt, audio_bytes=user_audio_bytes, audio_mime=audio_mime)
+    history = "\n".join(f"{m['role']}: {m['content']}" for m in st.session_state.messages[-4:])
+    prompt = f"المحادثة:\n{history}"
+    with st.spinner("ونس بيرد..." if not is_en else "Wanas is replying..."):
+        reply, err = ask_wanas(prompt, audio_bytes=user_audio_bytes, audio_mime=audio_mime)
 
     audio_bytes, audio_err = (None, None)
-    if voice_reply or st.session_state.voice_on_text or is_first:
-        audio_bytes, audio_err = generate_wanas_voice(reply, is_welcome=is_first, lang=st.session_state.lang)
+    if voice_reply or st.session_state.voice_on_text:
+        audio_bytes, audio_err = generate_wanas_voice(reply, is_welcome=False, lang=st.session_state.lang)
 
     st.session_state.messages.append(
         {"role": "assistant", "content": reply, "audio": audio_bytes, "audio_err": audio_err}
     )
-    save_to_wanas_log("مالك" if st.session_state.is_owner else "زائر", display_text, summary=(err or reply[:120]))
+    save_to_wanas_log(visitor_tag, display_text, summary=(err or transcript or reply[:120]))
     st.rerun()
 
 
-if user_input := st.chat_input("اكتب رسالتك أو سجل صوت...", accept_audio=True):
+if user_input := st.chat_input("اكتب رسالتك أو سجل صوت..." if not is_en else "Type or record...", accept_audio=True):
     user_text = (user_input.text or "").strip()
     user_audio = user_input.audio
     if user_audio is not None:
