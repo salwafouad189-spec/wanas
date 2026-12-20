@@ -60,7 +60,7 @@ if not API_KEY:
 FISH_API_KEY = st.secrets.get("FISH_API_KEY", os.environ.get("FISH_API_KEY", ""))
 FISH_VOICE_ID = "a86ea6e6f44e4df9977a4083fa8e8da0"
 OWNER_PASSCODE = str(st.secrets.get("OWNER_PASSCODE", os.environ.get("OWNER_PASSCODE", ""))).strip()
-WANAS_SHEET_URL = "https://script.google.com/macros/s/AKfycbzmimC1j6257nwmj3ZtQYsv1MpeNi1Upca7SyJD6gxDCtDL41xIqAxukH2YpzeeJNDMww/exec"
+WANAS_SHEET_URL = "https://script.google.com/macros/s/AKfycbwnyu0CrDj0Bl4dL6EJuwnB3FMwJUI3nPRJVzv2rbNupXJwO3bqgXummhyTmzXGo3ECjQ/exec"
 
 client = genai.Client(api_key=API_KEY)
 
