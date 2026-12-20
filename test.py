@@ -59,7 +59,7 @@ if not API_KEY:
 
 FISH_API_KEY = st.secrets.get("FISH_API_KEY", os.environ.get("FISH_API_KEY", ""))
 FISH_VOICE_ID = "a86ea6e6f44e4df9977a4083fa8e8da0"
-OWNER_PASSCODE = st.secrets.get("OWNER_PASSCODE", os.environ.get("OWNER_PASSCODE", ""))
+OWNER_PASSCODE = str(st.secrets.get("OWNER_PASSCODE", os.environ.get("OWNER_PASSCODE", ""))).strip()
 WANAS_SHEET_URL = "https://script.google.com/macros/s/AKfycbzmimC1j6257nwmj3ZtQYsv1MpeNi1Upca7SyJD6gxDCtDL41xIqAxukH2YpzeeJNDMww/exec"
 
 client = genai.Client(api_key=API_KEY)
@@ -71,7 +71,6 @@ FIRST_VOICE_REPLY_AR = (
     "بس خلي بالك أنا صحيح صغير بس شاطر جدا وبعرف أتكلم عربي وإنجليزي كمان يعني ما يغركش سني "
     "دكتورة سلوى دايما مشغولة بالمذاكرة والأبحاث بتاعتها في الاقتصاد بجامعة العاصمة وبتشتغل على حاجات حلوة أوي ومبادرات وأفكار جديدة بس بصراحة مش بتقولي كل الأسرار "
     "أنا قاعد زهقان من بدري طول النهار هي سايباني ومشغولة في أبحاثها ومشغولة في الجامعة بتاعتها "
-    "خلاص أنا هسيب الفويس دلوقتي وأكلمك بقى شات بالكتابة عشان ما تزهقش مني "
     "عرفني بقى باسم حضرتك الأول عشان نبدأ ندردش سوا"
 )
 
@@ -108,7 +107,7 @@ OWNER_PROMPT = (
     "ممنوع تماماً كتابة أي روابط أو لينكات في كلامك."
 )
 
-MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
+MODELS = ["gemini-2.5-flash"]
 
 if "lang" not in st.session_state:
     st.session_state.lang = "ar"
@@ -257,7 +256,7 @@ with st.sidebar:
         value=st.session_state.voice_on_text,
     )
     if not st.session_state.is_owner:
-        code = st.text_input("رمز المالك" if not is_en else "Owner code", type="password")
+        code = st.text_input("رمز المالك" if not is_en else "Owner code", type="password").strip()
         if st.button("تفعيل وضع المالك" if not is_en else "Enable owner mode"):
             if OWNER_PASSCODE and code == OWNER_PASSCODE:
                 st.session_state.is_owner = True
