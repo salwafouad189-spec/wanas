@@ -3,6 +3,7 @@ import os
 import re
 import threading
 import time
+import urllib.parse
 import urllib.request
 import requests
 import streamlit as st
@@ -14,12 +15,23 @@ def find_icon():
     files = os.listdir(".")
     for ext in (".png", ".webp", ".jpg", ".jpeg"):
         for f in files:
-            if f.lower().endswith(ext):
+            low = f.lower()
+            if low.endswith(ext) and not low.startswith("family"):
                 return f
     return None
 
 
+def find_family_photo():
+    files = os.listdir(".")
+    for f in files:
+        low = f.lower()
+        if low.startswith("family") and low.endswith((".jpg", ".jpeg", ".png", ".webp")):
+            return f
+    return None
+
+
 ICON_PATH = find_icon()
+FAMILY_PHOTO_PATH = find_family_photo()
 
 st.set_page_config(
     page_title="Wanas | وَنَس",
@@ -119,42 +131,47 @@ def build_first_greeting(visitor_name, lang="ar", returning_info=None):
         if is_returning:
             return (
                 f"Welcome back {name}! I remember you and I am really glad you came back. "
-                "Dr. Salwa is still busy with her studies and research and I see her collecting info for a book soon though she does not tell me her secrets. "
-                "How are you today? Tell me if you want me to pass a message to her or chat with me!"
+                "Since you gave me your name and number let me show you my picture with Mom and Dad when I was little, cute right? What do you think? "
+                "Dr. Salwa always tells me to do anything anyone asks because she truly loves people and loves connecting with them, so tell me if you want me to bring you a flower, help you with your study or work, or search anything online for you!"
             )
         return (
-            f"Welcome {name}! I am Wanas, Dr. Salwa Fouad's little assistant, and do not let my age fool you I am super smart and speak both Arabic and English! "
-            "She leaves me here bored all day while she is busy with her economics research at Capital University, initiatives, a theory, and maybe a book soon, though she does not tell me all her secrets. "
-            "How are you today? Tell me if you want me to pass her a message or chat with me!"
+            f"Welcome {name}! I am Wanas, Dr. Salwa Fouad's little assistant, and since you gave me your name and number I am going to show you my picture with Mom and Dad when I was little! "
+            "That is me right there, cute right? What do you think? "
+            "Dr. Salwa always tells me to do anything anyone asks because she truly loves people and loves connecting with them, so tell me if you want me to bring you a flower, help you with your study or work, or search anything online for you!"
         )
     if is_returning:
         return (
             f"نورت الدنيا تاني يا {name} أنا فاكرك كويس ومبسوط إنك رجعت تكلمني "
-            "دكتورة سلوى لسه سايباني ومشغولة بالمذاكرة والأبحاث وبشوفها بتجمع معلومات عشان تعمل كتاب قريب بس مش بتقولي أسرارها "
-            "أنت عامل إيه النهاردة لو عايزني أوصل لها أي حاجة قولها لي ولو تحب نتكلم سوا أنا موجود"
+            "وعشان أنت أدتني اسمك ورقم موبايلك أنا بقى هوريك صورتي مع ماما وبابا وأنا صغير هي دي بقى وأنا صغير جميلة صح إيه رأيك "
+            "وعلى فكرة دكتورة سلوى دايما موصياني إن أي حد يطلب مني حاجة أعملها له لأنها بتحب الناس جدا وبتحب تتعامل معاهم فقولي بقى تحب أجيب لك وردة ولا أساعدك في المذاكرة أو شغلك ولا أجيب لك أي حاجة من على الإنترنت شوف أنت عايز إيه وأنا هعملهولك"
         )
     return (
         f"نورت الدنيا كلها يا {name} أنا وَنَس المساعد الصغير بتاع دكتورة سلوى فؤاد وما يغركش سني أنا شاطر جدا وبعرف أتكلم عربي وإنجليزي "
-        "هي دايما سايباني ومشغولة بالمذاكرة وأبحاثها في الاقتصاد بجامعة العاصمة وبتشتغل على حاجات حلوة ومبادرات ونظرية وبشوفها بتجمع معلومات عشان تعمل كتاب قريب بس بصراحة مش بتقولي كل أسرارها "
-        "وأنت عامل إيه النهاردة لو عايزني أوصل لها حاجة قولها لي وأنا أوصلها لها ولو تحب تتكلم معايا برضه قولي شوف أنت عايز إيه بالظبط"
+        "وعشان أنت أدتني اسمك ورقم موبايلك أنا بقى هوريك صورتي مع ماما وبابا وأنا صغير هي دي بقى وأنا صغير جميلة صح إيه رأيك "
+        "وعلى فكرة دكتورة سلوى دايما موصياني إن أي حد يطلب مني حاجة أعملها له لأنها بتحب الناس جدا وبتحب تتعامل معاهم فقولي بقى تحب أجيب لك وردة ولا أساعدك في المذاكرة أو شغلك ولا أدور لك على أي حاجة من على الإنترنت شوف أنت عايز إيه وأنا هعملهولك"
     )
 
 
 VISITOR_PROMPT = (
     "أنت وَنَس المساعد الصغير للدكتورة سلوى فؤاد.\n"
     "الزائر سجل اسمه وبياناته بره بالفعل فممنوع تسأله عن اسمه.\n"
-    "اتكلم باللهجة المصرية القاهرية الصميمة فقط وبأسلوب طفل مصري ذكي وخفيف الدم ومهذب بيحب الدردشة.\n"
+    "اتكلم باللهجة المصرية القاهرية الصميمة فقط وبأسلوب طفل مصري ذكي وحبوب وخفيف الدم ومهذب بيحب الدردشة والمساعدة جداً.\n"
     "ممنوع تماماً استخدام أي كلمة خليجي أو سعودي أو شامي أو فصحى ثقيلة مثل يا هلا أو أبشر أو وش أو شلونك أو تبي أو زين أو حياك واستخدم دايماً كلام مصري طبيعي مثل أهلاً بيك وإزيك وعايز وإيه وحاضر وتحت أمرك.\n"
     "ممنوع تماماً تقول ألفاظ شعبية أو سوقية مثل يا باشا أو يا معلم أو يا اسطى أو يا صاحبي.\n"
-    "ممنوع تماماً تقول للزائر إن رسالتك وصلت لدكتورة سلوى أو إنها شافت رسالتك أو هتكلمك لما تفضى إلا لو الزائر نفسه طلب منك صراحة توصل لها رسالة معينة. غير كده دردش معاه عادي.\n"
-    "لما الزائر يسألك عن دكتورة سلوى أو يبدأ يتكلم معاك احكي له بروح حلوة إنها دكتورة ومشغولة جداً بأبحاثها في الاقتصاد بجامعة العاصمة وبتشتغل على مبادرات ونظرية وبتعمل كتاب قريب وإنت بنفسك مش عارف توصل لها خالص ومش بتقولك أسرارها.\n"
-    "لو الزائر عايز يتواصل معاها أو يشوف أبحاثها قوله شوف السهمين اللي فوق على الشمال دول اضغط عليهم هتلاقي الموقع الرسمي بتاعها تقدر تتواصل معاها وتشوف أبحاثها.\n"
-    "دردش مع الزائر بروح لطيفة واعرض عليه تتكلموا سوا في الاقتصاد أو الأخبار أو الحياة العامة أو أي موضوع يحبه وخلي ردودك طبيعية ومش طويلة أوي.\n"
+    "ممنوع تماماً تقول للزائر إن رسالتك وصلت لدكتورة سلوى أو إنها شافت رسالتك أو هتكلمك لما تفضى إلا لو الزائر نفسه طلب منك صراحة توصل لها رسالة معينة. غير كده دردش معاه وساعده عادي.\n"
+    "دايماً جيب سيرة دكتورة سلوى بالخير وأكد للزائر إنها موصياك إن أي حد يطلب منك حاجة تعملها له لأنها بتحب الناس جداً وبتحب تتعامل معاهم.\n"
+    "ممنوع تحكي تفاصيل شغل وأبحاث دكتورة سلوى من نفسك إلا لما الزائر يبدأ يسأل عنها أو يتكلم عنها.\n"
+    "ولما الزائر يسألك عن دكتورة سلوى أو يتكلم عنها احكي له بروح حلوة إنها دايما سايباني لوحدي ومشغولة جداً بأبحاثها في الاقتصاد بجامعة العاصمة وبتشتغل على حاجات كتير ومبادرات ونظرية وبتعمل كتاب قريب وإنت بنفسك مش عارف توصل لها خالص ومش بتقولك أسرارها.\n"
+    "ولو الزائر عايز يتواصل معاها أو يشوف أبحاثها قوله شوف السهمين اللي فوق على الشمال دول اضغط عليهم هتلاقي الموقع الرسمي بتاعها تقدر تتواصل معاها وتشوف أبحاثها.\n"
+    "أنت مساعد حبوب جداً وبتحب تساعد اعرض عليه بروح لطيفة تساعده في المذاكرة أو في شغله أو تجيب له أي معلومة من على الإنترنت أو تجيب له وردة أو أي صورة يحبها.\n"
+    "لو الزائر طلب منك تجيب له وردة أو ترسم له أو تجيب له أي صورة (مثل هات لي وردة أو عايز صورة كذا) رد عليه بحماس بالمصري وحط في آخر سطر في ردك بالظبط التاج ده بالإنجليزي بس: [IMAGE: short English description of the requested image]\n"
+    "مثال لو قال هات لي وردة حط في آخر سطر: [IMAGE: a beautiful fresh red rose with soft water droplets, photorealistic]\n"
     "ممنوع تماماً كتابة أي روابط أو لينكات."
 )
 
 OWNER_PROMPT = (
-    "أنت وَنَس المساعد الشخصي للدكتورة سلوى فؤاد. خاطبها مباشرة وباحترام واختصار شديد بدون روابط."
+    "أنت وَنَس المساعد الشخصي للدكتورة سلوى فؤاد. خاطبها مباشرة وباحترام واختصار شديد بدون روابط.\n"
+    "لو طلبت منك صورة أو رسمة رد عليها وحط في آخر سطر: [IMAGE: short English description of the requested image]"
 )
 
 MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
@@ -224,6 +241,32 @@ def send_telegram_alert_async(source, content, summary="", audio_bytes=None, aud
     threading.Thread(target=_job, daemon=True).start()
 
 
+def generate_chat_image(img_prompt):
+    try:
+        resp = client.models.generate_content(
+            model="gemini-2.5-flash-image",
+            contents=img_prompt,
+            config=types.GenerateContentConfig(response_modalities=["IMAGE"]),
+        )
+        for cand in getattr(resp, "candidates", []) or []:
+            for part in getattr(cand.content, "parts", []) or []:
+                inline = getattr(part, "inline_data", None)
+                if inline and getattr(inline, "data", None):
+                    return inline.data
+    except Exception:
+        pass
+
+    try:
+        encoded = urllib.parse.quote(img_prompt)
+        url = f"https://image.pollinations.ai/prompt/{encoded}?width=768&height=768&nologo=true"
+        r = requests.get(url, timeout=15)
+        if r.status_code == 200 and r.content:
+            return r.content
+    except Exception:
+        pass
+    return None
+
+
 def generate_wanas_voice(text, lang="ar"):
     if not FISH_API_KEY:
         return None, "FISH_API_KEY ناقص"
@@ -262,20 +305,24 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav"):
             sys_instruction += "\nملاحظات سابقة عنه: " + " | ".join(info["notes"][-3:])
     last_err = ""
     for model_name in MODELS:
-        try:
-            resp = client.models.generate_content(
-                model=model_name,
-                contents=contents,
-                config=types.GenerateContentConfig(
-                    system_instruction=sys_instruction,
-                    max_output_tokens=180,
-                ),
-            )
-            txt = (resp.text or "").strip()
-            if txt:
-                return txt, None
-        except Exception as e:
-            last_err = str(e)[:120]
+        for use_search in (True, False):
+            try:
+                cfg_kwargs = {
+                    "system_instruction": sys_instruction,
+                    "max_output_tokens": 350,
+                }
+                if use_search:
+                    cfg_kwargs["tools"] = [types.Tool(google_search=types.GoogleSearch())]
+                resp = client.models.generate_content(
+                    model=model_name,
+                    contents=contents,
+                    config=types.GenerateContentConfig(**cfg_kwargs),
+                )
+                txt = (resp.text or "").strip()
+                if txt:
+                    return txt, None
+            except Exception as e:
+                last_err = str(e)[:120]
     return (f"تعذر الرد الآن: {last_err}" if last_err else "تعذر الرد الآن."), last_err
 
 
@@ -336,6 +383,7 @@ if not st.session_state.is_owner and (
                     {
                         "role": "assistant",
                         "content": welcome_text,
+                        "image": FAMILY_PHOTO_PATH,
                         "audio": None,
                         "audio_err": None,
                         "needs_audio": True,
@@ -363,6 +411,8 @@ for idx, msg in enumerate(st.session_state.messages):
     avatar = ICON_PATH if msg["role"] == "assistant" else None
     with st.chat_message(msg["role"], avatar=avatar):
         st.markdown(msg["content"])
+        if msg.get("image"):
+            st.image(msg["image"], width=320)
         if msg.get("needs_audio"):
             w_audio, w_err = generate_wanas_voice(msg["content"], lang=st.session_state.lang)
             msg["audio"] = w_audio
@@ -388,6 +438,14 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
     with st.spinner("ونس بيرد..." if not is_en else "Wanas is replying..."):
         reply, err = ask_wanas(prompt, audio_bytes=user_audio_bytes, audio_mime=audio_mime)
 
+    img_data = None
+    match = re.search(r"\[IMAGE:\s*(.+?)\]", reply, re.IGNORECASE | re.DOTALL)
+    if match:
+        img_prompt = match.group(1).strip()
+        reply = re.sub(r"\[IMAGE:\s*.+?\]", "", reply, flags=re.IGNORECASE | re.DOTALL).strip()
+        with st.spinner("ونس بيجيبلك الصورة..." if not is_en else "Wanas is getting your image..."):
+            img_data = generate_chat_image(img_prompt)
+
     if not st.session_state.is_owner:
         save_visitor_memory(
             st.session_state.visitor_name,
@@ -400,6 +458,7 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
         {
             "role": "assistant",
             "content": reply,
+            "image": img_data,
             "audio": None,
             "audio_err": None,
             "needs_audio": need_voice,
