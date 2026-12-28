@@ -64,7 +64,7 @@ TELEGRAM_CHAT_ID = str(st.secrets.get("TELEGRAM_CHAT_ID", os.environ.get("TELEGR
 client = genai.Client(api_key=API_KEY)
 WEBSITE_URL = "https://sites.google.com/view/salwafouad/home"
 
-GATE_VOICE_AR = "أهلا بحضرتك. ممكن اسم حضرتك، ورقم موبايلك أو إيميلك، عشان نعرف نتكلم مع بعض"
+GATE_VOICE_AR = "أهلاً بحضرتك! أنا ونس. ممكن تقولّي اسمك إيه، ورقم موبايلك أو إيميلك، عشان نعرف ندردش سوا؟"
 GATE_VOICE_EN = "Welcome! Please share your name and your phone number or email so we can start chatting."
 
 VISITORS_MEM_FILE = "visitors_memory.json"
@@ -325,8 +325,14 @@ def generate_wanas_voice(text, lang="ar"):
     if not FISH_API_KEY:
         return None, "مفتاح FISH_API_KEY مش متضاف في Secrets"
 
+    clean = re.sub(r"[*_#`~\[\]\U0001F300-\U0001FAFF]", "", text)
+    if re.search(r"[\u0600-\u06FF]", clean):
+        style = "[cheerful little boy, Egyptian Cairo Arabic accent] "
+    else:
+        style = "[cheerful little boy] "
+
     last_err = ""
-    for tts_model in ("s2.1-pro-free", "s3-pro-free"):
+    for tts_model in ("s2.1-pro-free",):
         try:
             r = requests.post(
                 "https://api.fish.audio/v1/tts",
@@ -335,7 +341,7 @@ def generate_wanas_voice(text, lang="ar"):
                     "model": tts_model,
                 },
                 json={
-                    "text": re.sub(r"[*_#`~\U0001F300-\U0001FAFF]", "", text),
+                    "text": style + clean,
                     "reference_id": FISH_VOICE_ID,
                     "format": "mp3",
                     "mp3_bitrate": 64,
