@@ -64,7 +64,7 @@ TELEGRAM_CHAT_ID = str(st.secrets.get("TELEGRAM_CHAT_ID", os.environ.get("TELEGR
 client = genai.Client(api_key=API_KEY)
 WEBSITE_URL = "https://sites.google.com/view/salwafouad/home"
 
-GATE_VOICE_AR = "أهلا بحضرتك ممكن اسم حضرتك ورقم موبايلك أو إيميلك عشان نعرف نتكلم مع بعض"
+GATE_VOICE_AR = "أهلا بحضرتك. ممكن اسم حضرتك، ورقم موبايلك أو إيميلك، عشان نعرف نتكلم مع بعض"
 GATE_VOICE_EN = "Welcome! Please share your name and your phone number or email so we can start chatting."
 
 VISITORS_MEM_FILE = "visitors_memory.json"
@@ -189,14 +189,14 @@ def build_first_greeting(visitor_name, lang="ar", returning_info=None):
         )
     if is_female_name(name):
         return (
-            f"أنا وَنَس المساعد الصغير بتاع الدكتورة سلوى ميغركش سني أنا شاطر وبعرف أتكلم عربي وإنجليزي نورتي الدنيا كلها يا {name} "
-            "الدكتورة سلوى موصياني إن أي حد يطلب مني حاجة أعملها له أنا بحب كل الناس وبحب التعامل معاهم "
-            "قوليلي بقى تحبي أجيب لك إيه وردة ولا أساعدك في المذاكرة ولا شغلك ولا أدور لك على أي حاجة على الإنترنت وشوفي أنتي عايزة إيه وأنا هعمله لك"
+            f"أنا وَنَس المساعد الصغير بتاع الدكتورة سلوى ميغركش سني، أنا شاطر، وبعرف أتكلم عربي وإنجليزي. نورتي الدنيا كلها يا {name}. "
+            "الدكتورة سلوى موصياني إن أي حد يطلب مني حاجة أعملها له. أنا بحب كل الناس، وبحب التعامل معاهم. "
+            "قوليلي بقى تحبي أجيب لك إيه؟ وردة؟ ولا أساعدك في المذاكرة ولا شغلك؟ ولا أدور لك على أي حاجة على الإنترنت؟ شوفي أنتي عايزة إيه وأنا هعمله لك"
         )
     return (
-        f"أنا وَنَس المساعد الصغير بتاع الدكتورة سلوى ميغركش سني أنا شاطر وبعرف أتكلم عربي وإنجليزي نورت الدنيا كلها يا {name} "
-        "الدكتورة سلوى موصياني إن أي حد يطلب مني حاجة أعملها له أنا بحب كل الناس وبحب التعامل معاهم "
-        "قولي بقى تحب أجيب لك إيه وردة ولا أساعدك في المذاكرة ولا شغلك ولا أدور لك على أي حاجة على الإنترنت وشوف أنت عايز إيه وأنا هعمله لك"
+        f"أنا وَنَس المساعد الصغير بتاع الدكتورة سلوى ميغركش سني، أنا شاطر، وبعرف أتكلم عربي وإنجليزي. نورت الدنيا كلها يا {name}. "
+        "الدكتورة سلوى موصياني إن أي حد يطلب مني حاجة أعملها له. أنا بحب كل الناس، وبحب التعامل معاهم. "
+        "قولي بقى تحب أجيب لك إيه؟ وردة؟ ولا أساعدك في المذاكرة ولا شغلك؟ ولا أدور لك على أي حاجة على الإنترنت؟ شوف أنت عايز إيه وأنا هعمله لك"
     )
 
 
@@ -215,7 +215,8 @@ VISITOR_PROMPT = (
     "أنت مساعد حبوب جداً وبتحب تساعد اعرض عليه بروح لطيفة تساعده في المذاكرة أو في شغله أو تجيب له أي معلومة من على الإنترنت أو تجيب له وردة أو أي صورة يحبها.\n"
     "لو الزائر طلب منك تجيب له وردة أو ترسم له أو تجيب له أي صورة (مثل هات لي وردة أو عايز صورة كذا) رد عليه بحماس بالمصري وحط في آخر سطر في ردك بالظبط التاج ده بالإنجليزي بس: [IMAGE: short English description of the requested image]\n"
     "مثال لو قال هات لي وردة حط في آخر سطر: [IMAGE: a beautiful fresh red rose with soft water droplets, photorealistic]\n"
-    "ممنوع تماماً كتابة أي روابط أو لينكات."
+    "ممنوع تماماً كتابة أي روابط أو لينكات.\n"
+    "ردك لازم يكون قصير، جملتين أو تلاتة بس، بعلامات ترقيم واضحة، ومن غير رموز أو إيموجي."
 )
 
 OWNER_PROMPT = (
@@ -325,7 +326,7 @@ def generate_wanas_voice(text, lang="ar"):
         return None, "مفتاح FISH_API_KEY مش متضاف في Secrets"
 
     last_err = ""
-    for tts_model in ("s3-pro-free", "s2.1-pro-free"):
+    for tts_model in ("s2.1-pro-free", "s3-pro-free"):
         try:
             r = requests.post(
                 "https://api.fish.audio/v1/tts",
@@ -333,7 +334,15 @@ def generate_wanas_voice(text, lang="ar"):
                     "Authorization": f"Bearer {str(FISH_API_KEY).strip()}",
                     "model": tts_model,
                 },
-                json={"text": text, "reference_id": FISH_VOICE_ID, "format": "mp3"},
+                json={
+                    "text": re.sub(r"[*_#`~\U0001F300-\U0001FAFF]", "", text),
+                    "reference_id": FISH_VOICE_ID,
+                    "format": "mp3",
+                    "mp3_bitrate": 64,
+                    "latency": "balanced",
+                    "temperature": 0.3,
+                    "top_p": 0.7,
+                },
                 timeout=60,
             )
             if r.status_code == 200 and r.content:
