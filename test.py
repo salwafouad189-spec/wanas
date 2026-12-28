@@ -520,6 +520,7 @@ if not st.session_state.is_owner and (
     with gate_container.container():
         st.info(gate_text)
         gate_audio_slot = st.empty()
+        st.caption("Chats are saved." if is_en else "المحادثات بتتحفظ.")
 
         with st.form("visitor_gate"):
             name_in = st.text_input("الاسم" if not is_en else "Your name")
@@ -674,8 +675,6 @@ if st.session_state.is_owner:
                 with open(path, "rb") as f:
                     st.download_button("⬇️ الملف", f.read(), os.path.basename(path), key=f"file_{i}")
             st.divider()
-else:
-    st.caption("المحادثات والملفات بتتحفظ، والدكتورة سلوى تقدر تشوفها.")
 
 pending_audio_slot = None
 pending_audio_msg = None
