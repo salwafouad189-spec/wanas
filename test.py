@@ -174,7 +174,7 @@ OWNER_PROMPT = (
     "لو طلبت منك صورة أو رسمة رد عليها وحط في آخر سطر: [IMAGE: short English description of the requested image]"
 )
 
-MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
+MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash"]
 
 for k, v in {
     "lang": "ar",
@@ -269,7 +269,7 @@ def generate_chat_image(img_prompt):
 
 def generate_wanas_voice(text, lang="ar"):
     if not FISH_API_KEY:
-        return None, "FISH_API_KEY ناقص"
+        return None, None
     payload = json.dumps(
         {"text": text, "reference_id": FISH_VOICE_ID, "format": "mp3"}
     ).encode("utf-8")
@@ -284,10 +284,23 @@ def generate_wanas_voice(text, lang="ar"):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=8) as resp:
-            return resp.read(), None
-    except Exception as e:
-        return None, f"خطأ صوت: {str(e)[:60]}"
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            data = resp.read()
+            if data:
+                return data, None
+    except Exception:
+        pass
+    return None, None
+
+
+def _needs_web_search(text):
+    low = (text or "").lower()
+    keywords = (
+        "ابحث", "دور", "سعر", "أسعار", "اسعار", "أخبار", "اخبار", "النهارده", "النهاردة",
+        "اليوم", "الطقس", "دولار", "ذهب", "دهب", "مباراة", "نتيجة", "جديد",
+        "search", "news", "price", "today", "weather", "latest",
+    )
+    return any(k in low for k in keywords)
 
 
 def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav"):
@@ -303,13 +316,14 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav"):
         info = st.session_state.returning_info
         if info and info.get("notes"):
             sys_instruction += "\nملاحظات سابقة عنه: " + " | ".join(info["notes"][-3:])
+    search_modes = (True, False) if _needs_web_search(prompt) else (False,)
     last_err = ""
     for model_name in MODELS:
-        for use_search in (True, False):
+        for use_search in search_modes:
             try:
                 cfg_kwargs = {
                     "system_instruction": sys_instruction,
-                    "max_output_tokens": 350,
+                    "max_output_tokens": 800,
                 }
                 if use_search:
                     cfg_kwargs["tools"] = [types.Tool(google_search=types.GoogleSearch())]
