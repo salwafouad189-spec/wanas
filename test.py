@@ -324,21 +324,24 @@ def generate_chat_image(img_prompt):
 def generate_wanas_voice(text, lang="ar"):
     if not FISH_API_KEY:
         return None, "مفتاح FISH_API_KEY مش متضاف في Secrets"
-    try:
-        r = requests.post(
-            "https://api.fish.audio/v1/tts",
-            headers={
-                "Authorization": f"Bearer {str(FISH_API_KEY).strip()}",
-                "model": "s3-pro-free",
-            },
-            json={"text": text, "reference_id": FISH_VOICE_ID, "format": "mp3"},
-            timeout=60,
-        )
-        if r.status_code == 200 and r.content:
-            return r.content, None
-        return None, f"{r.status_code} - {r.text[:200]}"
-    except Exception as e:
-        return None, str(e)[:200]
+    errors = []
+    for tts_model in ("s3-pro-free", "s2.1-pro-free"):
+        try:
+            r = requests.post(
+                "https://api.fish.audio/v1/tts",
+                headers={
+                    "Authorization": f"Bearer {str(FISH_API_KEY).strip()}",
+                    "model": tts_model,
+                },
+                json={"text": text, "reference_id": FISH_VOICE_ID, "format": "mp3"},
+                timeout=60,
+            )
+            if r.status_code == 200 and r.content:
+                return r.content, None
+            errors.append(f"{tts_model}: {r.status_code} - {r.text[:150]}")
+        except Exception as e:
+            errors.append(f"{tts_model}: {str(e)[:150]}")
+    return None, " | ".join(errors)
 
 
 def _needs_web_search(text):
