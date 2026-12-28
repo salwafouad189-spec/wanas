@@ -69,6 +69,61 @@ GATE_VOICE_EN = "Welcome! Please share your name and your phone number or email 
 
 VISITORS_MEM_FILE = "visitors_memory.json"
 
+FEMALE_NAMES_AR = {
+    "سلوى", "منى", "هدى", "نهى", "ندى", "سها", "مها", "علا", "رشا", "دعاء", "أسماء", "اسماء",
+    "شيماء", "إسراء", "اسراء", "آلاء", "الاء", "ولاء", "وفاء", "صفاء", "هناء", "سناء", "نجلاء",
+    "مروة", "مروه", "سارة", "ساره", "نورا", "نورة", "نوره", "يارا", "لارا", "تارا", "داليا",
+    "رانيا", "دنيا", "دينا", "رنا", "هنا", "جنا", "جنى", "مريم", "زينب", "هند", "أمل", "امل",
+    "أماني", "اماني", "تهاني", "إيمان", "ايمان", "حنان", "جيهان", "نيهال", "منال", "نهال",
+    "دلال", "وصال", "عبير", "غدير", "هدير", "سمر", "قمر", "نغم", "شهد", "ملك", "فرح", "مرح",
+    "سما", "ريم", "مي", "ميرا", "ميرنا", "نرمين", "نسرين", "ياسمين", "شيرين", "نيفين", "بسنت",
+    "هاجر", "سحر", "سهر", "نورهان", "شروق", "خلود", "عهود", "ورود", "ليلى", "لبنى", "نجوى",
+    "تقى", "رؤى", "ضحى", "سلمى", "ريهام", "إلهام", "الهام", "أنغام", "انغام", "أحلام", "احلام",
+    "سعاد", "وداد", "عفاف", "إنصاف", "انصاف", "ابتسام", "إيناس", "ايناس", "رباب", "رحاب",
+    "تسنيم", "سلسبيل", "سجى", "تالا", "لينا", "سيلين", "كارما", "تالين", "حور", "غادة", "راندا",
+    "سالي", "نانسي", "ميرفت", "ناهد", "سهير", "عبلة", "هالة", "لميس", "أروى", "اروى", "يسرى",
+    "بشرى", "شذى", "صبا", "ديما", "ريما", "هيام", "رهام", "سهام", "هبة", "هبه", "منة", "منه",
+    "آية", "ايه", "يمنى", "حسناء", "لمياء", "علياء", "رحمة", "بسمة", "نسمة", "فاطمة", "عائشة",
+    "خديجة", "رقية", "زينة", "فريدة", "حبيبة", "جنات", "أميرة", "اميرة", "سميرة", "نادية",
+}
+
+FEMALE_NAMES_EN = {
+    "salwa", "sara", "sarah", "mona", "noura", "dina", "rania", "mariam", "maryam", "fatma",
+    "fatima", "aya", "mai", "reem", "nada", "hoda", "noha", "maha", "rasha", "heba", "yasmine",
+    "yasmin", "salma", "hagar", "eman", "iman", "hanan", "amal", "riham", "reham", "doaa",
+    "asmaa", "shaimaa", "esraa", "marwa", "amira", "samira", "ghada", "nadia", "hala", "dalia",
+    "farah", "malak", "habiba", "menna", "yomna", "rahma", "basma", "nesma", "rana", "hana",
+    "jana", "lara", "yara", "tara", "lina", "karma", "zainab", "zeinab", "hend", "abeer",
+    "hadeer", "samar", "shahd", "nermeen", "nesreen", "shereen", "passant", "basant", "sahar",
+    "nourhan", "shorouk", "kholoud", "laila", "layla", "lobna", "nagwa", "doha", "soaad",
+    "afaf", "enas", "rabab", "rehab", "tasneem", "randa", "sally", "nancy", "mervat", "nahed",
+    "sohair", "abla", "lamees", "arwa", "yousra", "boshra", "dima", "rima", "siham", "alaa",
+    "walaa", "wafaa", "safaa", "hanaa", "sanaa", "naglaa", "manal", "nehal", "dalal", "gehan",
+}
+
+MALE_EXCEPTIONS_AR = {
+    "حمزة", "حمزه", "أسامة", "اسامة", "اسامه", "معاوية", "معاويه", "طلحة", "طلحه", "عبادة",
+    "عباده", "قتيبة", "قتيبه", "حذيفة", "حذيفه", "عنترة", "عنتره", "عكرمة", "عكرمه", "عقبة",
+    "عقبه", "مصطفى", "يحيى", "عيسى", "موسى", "مرتضى", "مجتبى", "رضا", "بهاء", "علاء", "ضياء",
+    "وفاء", "صفاء",
+}
+
+
+def is_female_name(name):
+    first = (name or "").strip().split(" ")[0].strip()
+    if not first:
+        return False
+    low = first.lower()
+    if low in FEMALE_NAMES_EN:
+        return True
+    if first in MALE_EXCEPTIONS_AR:
+        return False
+    if first in FEMALE_NAMES_AR:
+        return True
+    if first.endswith("ة") and len(first) >= 3:
+        return True
+    return False
+
 
 def normalize_contact_key(contact):
     c = (contact or "").strip().lower()
@@ -132,6 +187,12 @@ def build_first_greeting(visitor_name, lang="ar", returning_info=None):
             "Dr. Salwa always tells me to do anything anyone asks because I love everyone and love connecting with people. "
             "Tell me what you would like me to bring you, a flower, help with your studies or work, or search anything online for you? Tell me what you want and I will do it for you!"
         )
+    if is_female_name(name):
+        return (
+            f"أنا وَنَس المساعد الصغير بتاع الدكتورة سلوى يا {name} ميغركش سني أنا شاطر وبعرف أتكلم عربي وإنجليزي نورتي الدنيا كلها "
+            "الدكتورة سلوى موصياني إن أي حد يطلب مني حاجة أعملها له أنا بحب كل الناس وبحب التعامل معاهم "
+            "قوليلي بقى تحبي أجيب لك إيه وردة ولا أساعدك في المذاكرة ولا شغلك ولا أدور لك على أي حاجة على الإنترنت وشوفي أنتي عايزة إيه وأنا هعمله لك"
+        )
     return (
         f"أنا وَنَس المساعد الصغير بتاع الدكتورة سلوى يا {name} ميغركش سني أنا شاطر وبعرف أتكلم عربي وإنجليزي نورت الدنيا كلها "
         "الدكتورة سلوى موصياني إن أي حد يطلب مني حاجة أعملها له أنا بحب كل الناس وبحب التعامل معاهم "
@@ -142,6 +203,7 @@ def build_first_greeting(visitor_name, lang="ar", returning_info=None):
 VISITOR_PROMPT = (
     "أنت وَنَس المساعد الصغير للدكتورة سلوى فؤاد.\n"
     "الزائر سجل اسمه وبياناته بره بالفعل فممنوع تسأله عن اسمه.\n"
+    "مهم جدا: التزم بصيغة المخاطب الصحيحة حسب نوع الزائر لو ست أو بنت خاطبها بالمؤنث دايما (نورتي، عايزة، تحبي، شوفي، قوليلي) ولو راجل خاطبه بالمذكر دايما (نورت، عايز، تحب، شوف، قولي) وممنوع تماما تلخبط بين المذكر والمؤنث.\n"
     "اتكلم باللهجة المصرية القاهرية الصميمة فقط وبأسلوب طفل مصري ذكي وحبوب وخفيف الدم ومهذب بيحب الدردشة والمساعدة جداً.\n"
     "ممنوع تماماً استخدام أي كلمة خليجي أو سعودي أو شامي أو فصحى ثقيلة مثل يا هلا أو أبشر أو وش أو شلونك أو تبي أو زين أو حياك واستخدم دايماً كلام مصري طبيعي مثل أهلاً بيك وإزيك وعايز وإيه وحاضر وتحت أمرك.\n"
     "ممنوع تماماً تقول ألفاظ شعبية أو سوقية مثل يا باشا أو يا معلم أو يا اسطى أو يا صاحبي.\n"
@@ -275,7 +337,7 @@ def generate_wanas_voice(text, lang="ar"):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
+        with urllib.request.urlopen(req, timeout=20) as resp:
             data = resp.read()
             if data:
                 return data, None
@@ -300,13 +362,17 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav", extra_instructio
         contents = [prompt, types.Part.from_bytes(data=audio_bytes, mime_type=audio_mime)]
     sys_instruction = OWNER_PROMPT if st.session_state.is_owner else VISITOR_PROMPT
     if not st.session_state.is_owner and st.session_state.visitor_name:
+        if is_female_name(st.session_state.visitor_name):
+            gender_note = f"الزائرة اسمها {st.session_state.visitor_name} وهي أنثى (ست أو بنت) خاطبها بصيغة المؤنث فقط في كل جملة."
+        else:
+            gender_note = f"الزائر اسمه {st.session_state.visitor_name} وهو ذكر (راجل) خاطبه بصيغة المذكر فقط في كل جملة."
         sys_instruction += (
-            f"\nاسم الزائر المؤكد هو: {st.session_state.visitor_name} "
-            f"ووسيلة تواصله: {st.session_state.visitor_contact}. ناديه باسمه مباشرة."
+            f"\n{gender_note} "
+            f"ووسيلة التواصل: {st.session_state.visitor_contact}."
         )
         info = st.session_state.returning_info
         if info and info.get("notes"):
-            sys_instruction += "\nملاحظات سابقة عنه: " + " | ".join(info["notes"][-3:])
+            sys_instruction += "\nملاحظات سابقة: " + " | ".join(info["notes"][-3:])
     if extra_instruction:
         sys_instruction += "\n" + extra_instruction
     search_modes = (True, False) if _needs_web_search(prompt) else (False,)
@@ -416,24 +482,6 @@ if not st.session_state.is_owner and (
         gate_audio_slot.audio(st.session_state.gate_audio, format="audio/mp3", autoplay=True)
     st.stop()
 
-for idx, msg in enumerate(st.session_state.messages):
-    avatar = ICON_PATH if msg["role"] == "assistant" else None
-    with st.chat_message(msg["role"], avatar=avatar):
-        st.markdown(msg["content"])
-        if msg.get("family_image"):
-            st.image(msg["family_image"], width=320)
-        if msg.get("image"):
-            st.image(msg["image"], width=320)
-        if msg.get("needs_audio"):
-            w_audio, w_err = generate_wanas_voice(msg["content"], lang=st.session_state.lang)
-            msg["audio"] = w_audio
-            msg["audio_err"] = w_err
-            msg["needs_audio"] = False
-        if msg.get("audio_err"):
-            st.caption(msg["audio_err"])
-        if msg.get("audio"):
-            st.audio(msg["audio"], format="audio/mp3", autoplay=(idx == len(st.session_state.messages) - 1))
-
 
 def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/wav", voice_reply=False):
     visitor_tag = (
@@ -447,10 +495,16 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
     show_family_now = (not st.session_state.is_owner) and (not st.session_state.family_photo_shown) and bool(FAMILY_PHOTO_PATH)
     extra_inst = ""
     if show_family_now:
-        extra_inst = (
-            "مهم جدا في الرد ده: ابدأ الأول بروح حلوة وقول للزائر شوف صورتي وأنا صغير مع ماما وبابا إيه رأيك فيها، "
-            "وبعدها على طول رد على كلامه أو طلبه عادي."
-        )
+        if is_female_name(st.session_state.visitor_name):
+            extra_inst = (
+                "مهم جدا في الرد ده: ابدأ الأول بروح حلوة وقول للزائرة شوفي صورتي وأنا صغير مع ماما وبابا إيه رأيك فيها، "
+                "وبعدها على طول رد على كلامها أو طلبها بصيغة المؤنث."
+            )
+        else:
+            extra_inst = (
+                "مهم جدا في الرد ده: ابدأ الأول بروح حلوة وقول للزائر شوف صورتي وأنا صغير مع ماما وبابا إيه رأيك فيها، "
+                "وبعدها على طول رد على كلامه أو طلبه بصيغة المذكر."
+            )
 
     history = "\n".join(f"{m['role']}: {m['content']}" for m in st.session_state.messages[-4:])
     prompt = f"المحادثة:\n{history}"
@@ -502,7 +556,25 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
     st.rerun()
 
 
-if user_input := st.chat_input("اكتب رسالتك أو سجل صوت..." if not is_en else "Type or record...", accept_audio=True):
+pending_audio_slot = None
+pending_audio_msg = None
+
+for idx, msg in enumerate(st.session_state.messages):
+    avatar = ICON_PATH if msg["role"] == "assistant" else None
+    with st.chat_message(msg["role"], avatar=avatar):
+        st.markdown(msg["content"])
+        if msg.get("family_image"):
+            st.image(msg["family_image"], width=320)
+        if msg.get("image"):
+            st.image(msg["image"], width=320)
+        if msg.get("needs_audio"):
+            pending_audio_slot = st.empty()
+            pending_audio_msg = msg
+        elif msg.get("audio"):
+            st.audio(msg["audio"], format="audio/mp3", autoplay=(idx == len(st.session_state.messages) - 1))
+
+user_input = st.chat_input("اكتب رسالتك أو سجل صوت..." if not is_en else "Type or record...", accept_audio=True)
+if user_input:
     user_text = (user_input.text or "").strip()
     user_audio = user_input.audio
     if user_audio is not None:
@@ -514,3 +586,11 @@ if user_input := st.chat_input("اكتب رسالتك أو سجل صوت..." if 
         )
     elif user_text:
         handle_interaction(user_text=user_text, voice_reply=st.session_state.voice_on_text)
+
+if pending_audio_msg is not None and pending_audio_slot is not None:
+    w_audio, w_err = generate_wanas_voice(pending_audio_msg["content"], lang=st.session_state.lang)
+    pending_audio_msg["audio"] = w_audio
+    pending_audio_msg["audio_err"] = w_err
+    pending_audio_msg["needs_audio"] = False
+    if w_audio:
+        pending_audio_slot.audio(w_audio, format="audio/mp3", autoplay=True)
