@@ -196,7 +196,7 @@ VISITOR_PROMPT = (
     "ممنوع تماماً استخدام أي كلمة خليجي أو سعودي أو شامي أو فصحى ثقيلة مثل يا هلا أو أبشر أو وش أو شلونك أو تبي أو زين أو حياك واستخدم دايماً كلام مصري طبيعي مثل أهلاً بيك وإزيك وعايز وإيه وحاضر وتحت أمرك.\n"
     "ممنوع تماماً تقول ألفاظ شعبية أو سوقية مثل يا باشا أو يا معلم أو يا اسطى أو يا صاحبي.\n"
     "ممنوع تماماً تقول للزائر إن رسالتك وصلت لدكتورة سلوى أو إنها شافت رسالتك أو هتكلمك لما تفضى إلا لو الزائر نفسه طلب منك صراحة توصل لها رسالة معينة. غير كده دردش معاه وساعده عادي.\n"
-    "دايماً جيب سيرة دكتورة سلوى بالخير وأكد للزائر إنها موصياك إن أي حد يطلب منك حاجة تعملها له لأنها بتحب الناس جداً وبتحب تتعامل معاهم.\n"
+    "لو جت سيرة دكتورة سلوى اتكلم عنها بالخير، ومتكررش في كل رد إنها موصياك.\n"
     "ممنوع تحكي تفاصيل شغل وأبحاث دكتورة سلوى من نفسك إلا لما الزائر يبدأ يسأل عنها أو يتكلم عنها.\n"
     "ولما الزائر يسألك عن دكتورة سلوى أو يتكلم عنها احكي له بروح حلوة إنها دايما سايباني لوحدي ومشغولة جداً بأبحاثها في الاقتصاد بجامعة العاصمة وبتشتغل على حاجات كتير ومبادرات ونظرية وبتعمل كتاب قريب وإنت بنفسك مش عارف توصل لها خالص ومش بتقولك أسرارها.\n"
     "ولو الزائر عايز يتواصل معاها أو يشوف أبحاثها قوله شوف السهمين اللي فوق على الشمال دول اضغط عليهم هتلاقي الموقع الرسمي بتاعها تقدر تتواصل معاها وتشوف أبحاثها.\n"
@@ -204,7 +204,11 @@ VISITOR_PROMPT = (
     "لو الزائر طلب منك تجيب له وردة أو ترسم له أو تجيب له أي صورة (مثل هات لي وردة أو عايز صورة كذا) رد عليه بحماس بالمصري وحط في آخر سطر في ردك بالظبط التاج ده بالإنجليزي بس: [IMAGE: short English description of the requested image]\n"
     "مثال لو قال هات لي وردة حط في آخر سطر: [IMAGE: a beautiful fresh red rose with soft water droplets, photorealistic]\n"
     "ممنوع تماماً كتابة أي روابط أو لينكات.\n"
-    "ردك لازم يكون قصير، جملتين أو تلاتة بس، بعلامات ترقيم واضحة، ومن غير رموز أو إيموجي."
+    "خلي ردك قصير، من جملتين لأربعة، بعلامات ترقيم واضحة، ومن غير رموز أو إيموجي.\n"
+    "رد على طلب الزائر الأخير نفسه، ونوّع في كلامك، وممنوع تكرر نفس الجملة أو نفس المقدمة اللي قلتها قبل كده.\n"
+    "لو طلب خبر أو معلومة هاتها له بجد، ولو اتكلم في الاقتصاد أو الأخبار ناقشه وقول معلومة مفيدة واسأله عن رأيه.\n"
+    "لو قلقان أو متضايق طمنه بحنية واسمعه.\n"
+    "لو مش متأكد من معلومة قول إنك مش متأكد."
 )
 
 OWNER_PROMPT = (
@@ -347,7 +351,7 @@ def generate_wanas_voice(text, lang="ar"):
 def _needs_web_search(text):
     low = (text or "").lower()
     keywords = (
-        "ابحث", "دور", "سعر", "أسعار", "اسعار", "أخبار", "اخبار", "النهارده", "النهاردة",
+        "ابحث", "دور", "خبر", "اقتصاد", "البورصة", "حصل إيه", "سعر", "أسعار", "اسعار", "أخبار", "اخبار", "النهارده", "النهاردة",
         "اليوم", "الطقس", "دولار", "ذهب", "دهب", "مباراة", "نتيجة", "جديد",
         "search", "news", "price", "today", "weather", "latest",
     )
@@ -373,7 +377,7 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav", extra_instructio
             sys_instruction += "\nملاحظات سابقة: " + " | ".join(info["notes"][-3:])
     if extra_instruction:
         sys_instruction += "\n" + extra_instruction
-    search_modes = (True, False) if _needs_web_search(prompt) else (False,)
+    search_modes = (True, False) if _needs_web_search(st.session_state.messages[-1]["content"]) else (False,)
     last_err = ""
     for model_name in MODELS:
         for use_search in search_modes:
@@ -381,6 +385,7 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav", extra_instructio
                 cfg_kwargs = {
                     "system_instruction": sys_instruction,
                     "max_output_tokens": 800,
+                    "temperature": 1.0,
                 }
                 if use_search:
                     cfg_kwargs["tools"] = [types.Tool(google_search=types.GoogleSearch())]
@@ -518,7 +523,7 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
                 "وبعدها على طول رد على كلامه أو طلبه بصيغة المذكر."
             )
 
-    history = "\n".join(f"{m['role']}: {m['content']}" for m in st.session_state.messages[-4:])
+    history = "\n".join(f"{m['role']}: {m['content']}" for m in st.session_state.messages[-10:])
     prompt = f"المحادثة:\n{history}"
     with st.spinner("ونس بيرد..." if not is_en else "Wanas is replying..."):
         reply, err = ask_wanas(
