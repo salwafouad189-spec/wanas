@@ -189,12 +189,12 @@ def build_first_greeting(visitor_name, lang="ar", returning_info=None):
         )
     if is_female_name(name):
         return (
-            f"أنا وَنَس المساعد الصغير بتاع الدكتورة سلوى يا {name} ميغركش سني أنا شاطر وبعرف أتكلم عربي وإنجليزي نورتي الدنيا كلها "
+            f"أنا وَنَس المساعد الصغير بتاع الدكتورة سلوى ميغركش سني أنا شاطر وبعرف أتكلم عربي وإنجليزي نورتي الدنيا كلها يا {name} "
             "الدكتورة سلوى موصياني إن أي حد يطلب مني حاجة أعملها له أنا بحب كل الناس وبحب التعامل معاهم "
             "قوليلي بقى تحبي أجيب لك إيه وردة ولا أساعدك في المذاكرة ولا شغلك ولا أدور لك على أي حاجة على الإنترنت وشوفي أنتي عايزة إيه وأنا هعمله لك"
         )
     return (
-        f"أنا وَنَس المساعد الصغير بتاع الدكتورة سلوى يا {name} ميغركش سني أنا شاطر وبعرف أتكلم عربي وإنجليزي نورت الدنيا كلها "
+        f"أنا وَنَس المساعد الصغير بتاع الدكتورة سلوى ميغركش سني أنا شاطر وبعرف أتكلم عربي وإنجليزي نورت الدنيا كلها يا {name} "
         "الدكتورة سلوى موصياني إن أي حد يطلب مني حاجة أعملها له أنا بحب كل الناس وبحب التعامل معاهم "
         "قولي بقى تحب أجيب لك إيه وردة ولا أساعدك في المذاكرة ولا شغلك ولا أدور لك على أي حاجة على الإنترنت وشوف أنت عايز إيه وأنا هعمله لك"
     )
@@ -337,7 +337,7 @@ def generate_wanas_voice(text, lang="ar"):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
+        with urllib.request.urlopen(req, timeout=30) as resp:
             data = resp.read()
             if data:
                 return data, None
@@ -429,57 +429,62 @@ with col1:
 with col2:
     st.title("Wanas | وَنَس")
 
+gate_container = st.empty()
+
 if not st.session_state.is_owner and (
     not st.session_state.visitor_name.strip() or not is_valid_contact(st.session_state.visitor_contact)
 ):
     gate_text = GATE_VOICE_EN if is_en else GATE_VOICE_AR
-    st.info(gate_text)
-    gate_audio_slot = st.empty()
+    with gate_container.container():
+        st.info(gate_text)
+        gate_audio_slot = st.empty()
 
-    with st.form("visitor_gate"):
-        name_in = st.text_input("الاسم" if not is_en else "Your name")
-        contact_in = st.text_input("رقم الموبايل أو الإيميل" if not is_en else "Phone number or email")
-        if st.form_submit_button("ابدأ الكلام مع ونس" if not is_en else "Start chatting with Wanas"):
-            clean_name = name_in.strip()
-            clean_contact = contact_in.strip()
-            if clean_name and is_valid_contact(clean_contact):
-                prev_info = get_returning_visitor_info(clean_contact)
-                st.session_state.returning_info = prev_info
-                st.session_state.visitor_name = (prev_info.get("name") if prev_info else None) or clean_name
-                st.session_state.visitor_contact = clean_contact
-                welcome_text = build_first_greeting(
-                    st.session_state.visitor_name,
-                    lang=st.session_state.lang,
-                    returning_info=prev_info,
-                )
-                st.session_state.messages = [
-                    {
-                        "role": "assistant",
-                        "content": welcome_text,
-                        "image": None,
-                        "family_image": None,
-                        "audio": None,
-                        "audio_err": None,
-                        "needs_audio": True,
-                    }
-                ]
-                st.session_state.welcome_sent = True
-                st.session_state.family_photo_shown = False
-                save_visitor_memory(st.session_state.visitor_name, clean_contact)
-                send_telegram_alert_async(
-                    f"{st.session_state.visitor_name} ({clean_contact})",
-                    "دخول زائر (عائد)" if prev_info else "دخول زائر جديد",
-                    summary=f"عدد الزيارات: {(prev_info.get('visits', 0) + 1) if prev_info else 1}",
-                )
-                st.rerun()
-            else:
-                st.warning("اكتب اسمك ورقم موبايل صحيح أو بريد إلكتروني صحيح عشان نبدأ.")
+        with st.form("visitor_gate"):
+            name_in = st.text_input("الاسم" if not is_en else "Your name")
+            contact_in = st.text_input("رقم الموبايل أو الإيميل" if not is_en else "Phone number or email")
+            if st.form_submit_button("ابدأ الكلام مع ونس" if not is_en else "Start chatting with Wanas"):
+                clean_name = name_in.strip()
+                clean_contact = contact_in.strip()
+                if clean_name and is_valid_contact(clean_contact):
+                    prev_info = get_returning_visitor_info(clean_contact)
+                    st.session_state.returning_info = prev_info
+                    st.session_state.visitor_name = (prev_info.get("name") if prev_info else None) or clean_name
+                    st.session_state.visitor_contact = clean_contact
+                    st.session_state.gate_audio = None
+                    welcome_text = build_first_greeting(
+                        st.session_state.visitor_name,
+                        lang=st.session_state.lang,
+                        returning_info=prev_info,
+                    )
+                    st.session_state.messages = [
+                        {
+                            "role": "assistant",
+                            "content": welcome_text,
+                            "image": None,
+                            "family_image": None,
+                            "audio": None,
+                            "audio_err": None,
+                            "needs_audio": True,
+                        }
+                    ]
+                    st.session_state.welcome_sent = True
+                    st.session_state.family_photo_shown = False
+                    save_visitor_memory(st.session_state.visitor_name, clean_contact)
+                    send_telegram_alert_async(
+                        f"{st.session_state.visitor_name} ({clean_contact})",
+                        "دخول زائر (عائد)" if prev_info else "دخول زائر جديد",
+                        summary=f"عدد الزيارات: {(prev_info.get('visits', 0) + 1) if prev_info else 1}",
+                    )
+                    gate_container.empty()
+                    st.rerun()
+                else:
+                    st.warning("اكتب اسمك ورقم موبايل صحيح أو بريد إلكتروني صحيح عشان نبدأ.")
 
-    if st.session_state.gate_audio is None:
-        audio_bytes, _ = generate_wanas_voice(gate_text, lang=st.session_state.lang)
-        st.session_state.gate_audio = audio_bytes
-    if st.session_state.gate_audio:
-        gate_audio_slot.audio(st.session_state.gate_audio, format="audio/mp3", autoplay=True)
+        if st.session_state.gate_audio is None:
+            audio_bytes, _ = generate_wanas_voice(gate_text, lang=st.session_state.lang)
+            st.session_state.gate_audio = audio_bytes
+        if st.session_state.gate_audio:
+            gate_audio_slot.audio(st.session_state.gate_audio, format="audio/mp3", autoplay=True)
     st.stop()
 
 
