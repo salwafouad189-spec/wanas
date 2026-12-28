@@ -254,6 +254,9 @@ VISITOR_PROMPT = (
     "لو الزائرة ست قول: عشان إنتي صاحبتي وحبيبتي، وإنتي أول واحدة هقولها.\n"
     "قول السر ده مرة واحدة بس في المحادثة. لو سأل تاني طمنه عليها بكلام قصير ولطيف.\n"
     "متألفش أي تفاصيل تانية عنها ولا عن الكتاب، ولو سأل عن شغلها قول إنها مشغولة بأبحاثها ومذاكرتها وامتحاناتها في جامعة العاصمة.\n"
+    "اكتب عربي صحيح من غير أخطاء إملائية، وراجع ردك قبل ما تبعته.\n"
+    "لو الزائر سألك عن كلمة قلتها أو قال إنها غلط، اعتذر في كلمتين وصلحها واشرح قصدك، وممنوع تغير الموضوع.\n"
+    "كل طلب صورة، حتى لو تاني أو عاشر مرة، لازم ترد عليه بحماس ومتقولش لأ.\n"
     "ولو الزائر عايز يتواصل معاها أو يشوف أبحاثها قوله شوف السهمين اللي فوق على الشمال دول اضغط عليهم هتلاقي الموقع الرسمي بتاعها تقدر تتواصل معاها وتشوف أبحاثها.\n"
     "أنت مساعد حبوب جداً وبتحب تساعد اعرض عليه بروح لطيفة تساعده في المذاكرة أو في شغله أو تجيب له أي معلومة من على الإنترنت أو تجيب له وردة أو أي صورة يحبها.\n"
     "لو الزائر طلب منك تجيب له وردة أو ترسم له أو تجيب له أي صورة (مثل هات لي وردة أو عايز صورة كذا) رد عليه بحماس بالمصري وحط في آخر سطر في ردك بالظبط التاج ده بالإنجليزي بس: [IMAGE: short English description of the requested image]\n"
@@ -271,7 +274,7 @@ OWNER_PROMPT = (
     "لو طلبت منك صورة أو رسمة رد عليها وحط في آخر سطر: [IMAGE: short English description of the requested image]"
 )
 
-MODELS = ["gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash"]
+MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
 
 for k, v in {
     "lang": "ar",
@@ -370,8 +373,8 @@ def generate_chat_image(img_prompt):
 
     try:
         encoded = urllib.parse.quote(img_prompt)
-        url = f"https://image.pollinations.ai/prompt/{encoded}?width=768&height=768&nologo=true"
-        r = requests.get(url, timeout=15)
+        url = f"https://image.pollinations.ai/prompt/{encoded}?width=768&height=768&nologo=true&seed={int(time.time())}"
+        r = requests.get(url, timeout=60)
         if r.status_code == 200 and r.content:
             return r.content
     except Exception:
@@ -382,6 +385,32 @@ def generate_chat_image(img_prompt):
 @st.cache_resource
 def _voice_cache():
     return {"audio": {}, "model": ""}
+
+
+def wants_image(text):
+    low = (text or "").lower()
+    if re.search(r"ارسم|صور[ةه] (تاني|كمان)|\bdraw\b", low):
+        return True
+    verb = re.search(r"هات|عايز|عاوز|ابعت|وريني|ورّيني|جيب|ممكن|send|show|want", low)
+    thing = re.search(r"صور[ةه]|رسم[ةه]|ورد[ةه]|picture|image|photo", low)
+    return bool(verb and thing)
+
+
+def build_image_prompt(history):
+    ask = (
+        "Write one short English image prompt for the LAST picture request in this chat. "
+        "Name the exact subject. For Egyptian or Arabic food, describe the real dish "
+        "(for example bamia = Egyptian okra stew: small whole okra pods in red tomato sauce in a bowl). "
+        "Reply with the prompt only.\n" + history
+    )
+    for m in MODELS:
+        try:
+            txt = (client.models.generate_content(model=m, contents=ask).text or "").strip()
+            if txt:
+                return txt
+        except Exception:
+            pass
+    return None
 
 
 def generate_wanas_voice(text, lang="ar"):
@@ -467,8 +496,8 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav", extra_instructio
             try:
                 cfg_kwargs = {
                     "system_instruction": sys_instruction,
-                    "max_output_tokens": 800,
-                    "temperature": 1.0,
+                    "max_output_tokens": 2048,
+                    "temperature": 0.6,
                 }
                 if use_search:
                     cfg_kwargs["tools"] = [types.Tool(google_search=types.GoogleSearch())]
@@ -619,11 +648,15 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
 
     img_data = None
     match = re.search(r"\[IMAGE:\s*(.+?)\]", reply, re.IGNORECASE | re.DOTALL)
-    if match:
-        img_prompt = match.group(1).strip()
-        reply = re.sub(r"\[IMAGE:\s*.+?\]", "", reply, flags=re.IGNORECASE | re.DOTALL).strip()
+    reply = re.sub(r"\[IMAGE:\s*.+?\]", "", reply, flags=re.IGNORECASE | re.DOTALL).strip()
+    img_prompt = match.group(1).strip() if match else None
+    if not err and wants_image(user_text):
+        img_prompt = build_image_prompt(history) or img_prompt
+    if img_prompt:
         with st.spinner("ونس بيجيبلك الصورة..." if not is_en else "Wanas is getting your image..."):
             img_data = generate_chat_image(img_prompt)
+        if not img_data:
+            reply += "\n\nمعلش، الصورة ما طلعتش المرة دي. جرب تاني."
 
     if show_family_now:
         st.session_state.family_photo_shown = True
