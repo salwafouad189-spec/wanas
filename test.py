@@ -284,7 +284,7 @@ def generate_wanas_voice(text, lang="ar"):
         method="POST",
     )
     try:
-        with urllib.request.urlopen(req, timeout=8) as resp:
+        with urllib.request.urlopen(req, timeout=30) as resp:
             return resp.read(), None
     except Exception as e:
         return None, f"خطأ صوت: {str(e)[:60]}"
