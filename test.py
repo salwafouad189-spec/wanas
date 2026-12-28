@@ -311,7 +311,7 @@ def generate_chat_image(img_prompt):
 
 @st.cache_resource
 def _voice_cache():
-    return {"audio": {}, "model": "s2.1-pro-free"}
+    return {"audio": {}, "model": ""}
 
 
 def generate_wanas_voice(text, lang="ar"):
@@ -321,7 +321,7 @@ def generate_wanas_voice(text, lang="ar"):
     cache = _voice_cache()
     if text in cache["audio"]:
         return cache["audio"][text], None
-    for tts_model in sorted(("s2.1-pro-free", "s3-pro-free"), key=lambda m: m != cache["model"]):
+    for tts_model in ("s3-pro", "s3-pro-free"):
         try:
             r = requests.post(
                 "https://api.fish.audio/v1/tts",
@@ -330,7 +330,7 @@ def generate_wanas_voice(text, lang="ar"):
                     "model": tts_model,
                 },
                 json={"text": text, "reference_id": FISH_VOICE_ID, "format": "mp3"},
-                timeout=20,
+                timeout=90,
             )
             if r.status_code == 200 and r.content:
                 cache["model"] = tts_model
