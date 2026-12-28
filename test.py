@@ -176,7 +176,7 @@ OWNER_PROMPT = (
     "لو طلبت منك صورة أو رسمة رد عليها وحط في آخر سطر: [IMAGE: short English description of the requested image]"
 )
 
-MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash"]
+MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
 
 for k, v in {
     "lang": "ar",
@@ -245,19 +245,20 @@ def send_telegram_alert_async(source, content, summary="", audio_bytes=None, aud
 
 
 def generate_chat_image(img_prompt):
-    try:
-        resp = client.models.generate_content(
-            model="gemini-2.5-flash-image",
-            contents=img_prompt,
-            config=types.GenerateContentConfig(response_modalities=["IMAGE"]),
-        )
-        for cand in getattr(resp, "candidates", []) or []:
-            for part in getattr(cand.content, "parts", []) or []:
-                inline = getattr(part, "inline_data", None)
-                if inline and getattr(inline, "data", None):
-                    return inline.data
-    except Exception:
-        pass
+    for img_model in ("gemini-3.1-flash-lite-image", "gemini-3.1-flash-image"):
+        try:
+            resp = client.models.generate_content(
+                model=img_model,
+                contents=img_prompt,
+                config=types.GenerateContentConfig(response_modalities=["IMAGE"]),
+            )
+            for cand in getattr(resp, "candidates", []) or []:
+                for part in getattr(cand.content, "parts", []) or []:
+                    inline = getattr(part, "inline_data", None)
+                    if inline and getattr(inline, "data", None):
+                        return inline.data
+        except Exception:
+            pass
 
     try:
         encoded = urllib.parse.quote(img_prompt)
@@ -281,36 +282,37 @@ def _pcm_to_wav(pcm_bytes, sample_rate=24000):
 
 
 def _gemini_tts(text, lang="ar"):
-    try:
-        instruction = (
-            f"Read this cheerfully in a friendly young voice: {text}"
-            if lang == "en"
-            else f"اقرأ الكلام ده بصوت طفل مصري مبهج ولطيف وبلهجة مصرية طبيعية: {text}"
-        )
-        resp = client.models.generate_content(
-            model="gemini-2.5-flash-preview-tts",
-            contents=instruction,
-            config=types.GenerateContentConfig(
-                response_modalities=["AUDIO"],
-                speech_config=types.SpeechConfig(
-                    voice_config=types.VoiceConfig(
-                        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Puck")
-                    )
+    instruction = (
+        f"Read this cheerfully in a friendly young voice: {text}"
+        if lang == "en"
+        else f"اقرأ الكلام ده بصوت طفل مصري مبهج ولطيف وبلهجة مصرية طبيعية: {text}"
+    )
+    for tts_model in ("gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"):
+        try:
+            resp = client.models.generate_content(
+                model=tts_model,
+                contents=instruction,
+                config=types.GenerateContentConfig(
+                    response_modalities=["AUDIO"],
+                    speech_config=types.SpeechConfig(
+                        voice_config=types.VoiceConfig(
+                            prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Puck")
+                        )
+                    ),
                 ),
-            ),
-        )
-        for cand in getattr(resp, "candidates", []) or []:
-            for part in getattr(cand.content, "parts", []) or []:
-                inline = getattr(part, "inline_data", None)
-                if inline and getattr(inline, "data", None):
-                    mime = getattr(inline, "mime_type", "") or ""
-                    if "mp3" in mime:
-                        return inline.data, "audio/mp3"
-                    if "wav" in mime:
-                        return inline.data, "audio/wav"
-                    return _pcm_to_wav(inline.data), "audio/wav"
-    except Exception:
-        pass
+            )
+            for cand in getattr(resp, "candidates", []) or []:
+                for part in getattr(cand.content, "parts", []) or []:
+                    inline = getattr(part, "inline_data", None)
+                    if inline and getattr(inline, "data", None):
+                        mime = getattr(inline, "mime_type", "") or ""
+                        if "mp3" in mime:
+                            return inline.data, "audio/mp3"
+                        if "wav" in mime:
+                            return inline.data, "audio/wav"
+                        return _pcm_to_wav(inline.data), "audio/wav"
+        except Exception:
+            pass
     return None, "audio/wav"
 
 
