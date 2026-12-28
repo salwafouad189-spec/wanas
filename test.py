@@ -1,3 +1,4 @@
+import io
 import json
 import os
 import re
@@ -5,6 +6,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+import wave
 import requests
 import streamlit as st
 from google import genai
@@ -184,6 +186,7 @@ for k, v in {
     "visitor_name": "",
     "visitor_contact": "",
     "gate_audio": None,
+    "gate_audio_fmt": "audio/mp3",
     "welcome_sent": False,
     "returning_info": None,
 }.items():
@@ -267,30 +270,77 @@ def generate_chat_image(img_prompt):
     return None
 
 
-def generate_wanas_voice(text, lang="ar"):
-    if not FISH_API_KEY:
-        return None, None
-    payload = json.dumps(
-        {"text": text, "reference_id": FISH_VOICE_ID, "format": "mp3"}
-    ).encode("utf-8")
-    req = urllib.request.Request(
-        "https://api.fish.audio/v1/tts",
-        data=payload,
-        headers={
-            "Authorization": f"Bearer {FISH_API_KEY}",
-            "Content-Type": "application/json",
-            "model": "s3-pro-free",
-        },
-        method="POST",
-    )
+def _pcm_to_wav(pcm_bytes, sample_rate=24000):
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)
+        wf.setframerate(sample_rate)
+        wf.writeframes(pcm_bytes)
+    return buf.getvalue()
+
+
+def _gemini_tts(text, lang="ar"):
     try:
-        with urllib.request.urlopen(req, timeout=25) as resp:
-            data = resp.read()
-            if data:
-                return data, None
+        instruction = (
+            f"Read this cheerfully in a friendly young voice: {text}"
+            if lang == "en"
+            else f"اقرأ الكلام ده بصوت طفل مصري مبهج ولطيف وبلهجة مصرية طبيعية: {text}"
+        )
+        resp = client.models.generate_content(
+            model="gemini-2.5-flash-preview-tts",
+            contents=instruction,
+            config=types.GenerateContentConfig(
+                response_modalities=["AUDIO"],
+                speech_config=types.SpeechConfig(
+                    voice_config=types.VoiceConfig(
+                        prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Puck")
+                    )
+                ),
+            ),
+        )
+        for cand in getattr(resp, "candidates", []) or []:
+            for part in getattr(cand.content, "parts", []) or []:
+                inline = getattr(part, "inline_data", None)
+                if inline and getattr(inline, "data", None):
+                    mime = getattr(inline, "mime_type", "") or ""
+                    if "mp3" in mime:
+                        return inline.data, "audio/mp3"
+                    if "wav" in mime:
+                        return inline.data, "audio/wav"
+                    return _pcm_to_wav(inline.data), "audio/wav"
     except Exception:
         pass
-    return None, None
+    return None, "audio/wav"
+
+
+def generate_wanas_voice(text, lang="ar"):
+    if FISH_API_KEY:
+        payload = json.dumps(
+            {"text": text, "reference_id": FISH_VOICE_ID, "format": "mp3"}
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            "https://api.fish.audio/v1/tts",
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {FISH_API_KEY}",
+                "Content-Type": "application/json",
+                "model": "s3-pro-free",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=8) as resp:
+                data = resp.read()
+                if data:
+                    return data, "audio/mp3", None
+        except Exception:
+            pass
+
+    g_audio, g_fmt = _gemini_tts(text, lang=lang)
+    if g_audio:
+        return g_audio, g_fmt, None
+    return None, "audio/mp3", None
 
 
 def _needs_web_search(text):
@@ -399,6 +449,7 @@ if not st.session_state.is_owner and (
                         "content": welcome_text,
                         "image": FAMILY_PHOTO_PATH,
                         "audio": None,
+                        "audio_fmt": "audio/mp3",
                         "audio_err": None,
                         "needs_audio": True,
                     }
@@ -415,10 +466,11 @@ if not st.session_state.is_owner and (
                 st.warning("اكتب اسمك ورقم موبايل صحيح أو بريد إلكتروني صحيح عشان نبدأ.")
 
     if st.session_state.gate_audio is None:
-        audio_bytes, _ = generate_wanas_voice(gate_text, lang=st.session_state.lang)
+        audio_bytes, audio_fmt, _ = generate_wanas_voice(gate_text, lang=st.session_state.lang)
         st.session_state.gate_audio = audio_bytes
+        st.session_state.gate_audio_fmt = audio_fmt
     if st.session_state.gate_audio:
-        gate_audio_slot.audio(st.session_state.gate_audio, format="audio/mp3", autoplay=True)
+        gate_audio_slot.audio(st.session_state.gate_audio, format=st.session_state.gate_audio_fmt, autoplay=True)
     st.stop()
 
 for idx, msg in enumerate(st.session_state.messages):
@@ -428,14 +480,15 @@ for idx, msg in enumerate(st.session_state.messages):
         if msg.get("image"):
             st.image(msg["image"], width=320)
         if msg.get("needs_audio"):
-            w_audio, w_err = generate_wanas_voice(msg["content"], lang=st.session_state.lang)
+            w_audio, w_fmt, w_err = generate_wanas_voice(msg["content"], lang=st.session_state.lang)
             msg["audio"] = w_audio
+            msg["audio_fmt"] = w_fmt
             msg["audio_err"] = w_err
             msg["needs_audio"] = False
         if msg.get("audio_err"):
             st.caption(msg["audio_err"])
         if msg.get("audio"):
-            st.audio(msg["audio"], format="audio/mp3", autoplay=(idx == len(st.session_state.messages) - 1))
+            st.audio(msg["audio"], format=msg.get("audio_fmt", "audio/mp3"), autoplay=(idx == len(st.session_state.messages) - 1))
 
 
 def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/wav", voice_reply=False):
@@ -474,6 +527,7 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
             "content": reply,
             "image": img_data,
             "audio": None,
+            "audio_fmt": "audio/mp3",
             "audio_err": None,
             "needs_audio": need_voice,
         }
