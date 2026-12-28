@@ -149,7 +149,74 @@ def normalize_contact_key(contact):
     return digits or c
 
 
+MEMORY_BACKUP_NAME = "wanas_visitors_backup.json"
+
+
+def _tg(method, **kwargs):
+    r = requests.post(f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/{method}", timeout=15, **kwargs)
+    return r.json()
+
+
+def _pinned_backup():
+    chat = _tg("getChat", data={"chat_id": TELEGRAM_CHAT_ID})
+    msg = (chat.get("result") or {}).get("pinned_message") or {}
+    doc = msg.get("document") or {}
+    if doc.get("file_name") == MEMORY_BACKUP_NAME:
+        return msg.get("message_id"), doc.get("file_id")
+    return None, None
+
+
+@st.cache_resource(ttl=3600)
+def restore_visitors_memory():
+    if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID) or os.path.exists(VISITORS_MEM_FILE):
+        return True
+    _, file_id = _pinned_backup()
+    if file_id:
+        path = _tg("getFile", data={"file_id": file_id})["result"]["file_path"]
+        r = requests.get(f"https://api.telegram.org/file/bot{TELEGRAM_BOT_TOKEN}/{path}", timeout=15)
+        r.raise_for_status()
+        with open(VISITORS_MEM_FILE, "wb") as f:
+            f.write(r.content)
+    return True
+
+
+@st.cache_resource
+def _backup_lock():
+    return threading.Lock()
+
+
+def backup_visitors_memory():
+    if not (TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID):
+        return
+    lock = _backup_lock()
+
+    def _job():
+        with lock:
+            try:
+                with open(VISITORS_MEM_FILE, "rb") as f:
+                    files = {"document": (MEMORY_BACKUP_NAME, f.read())}
+                message_id, _ = _pinned_backup()
+                if message_id:
+                    media = json.dumps({"type": "document", "media": "attach://document"})
+                    _tg("editMessageMedia", data={"chat_id": TELEGRAM_CHAT_ID, "message_id": message_id, "media": media}, files=files)
+                else:
+                    sent = _tg("sendDocument", data={"chat_id": TELEGRAM_CHAT_ID, "disable_notification": True}, files=files)
+                    _tg("pinChatMessage", data={"chat_id": TELEGRAM_CHAT_ID, "message_id": sent["result"]["message_id"], "disable_notification": True})
+            except Exception:
+                pass
+
+    threading.Thread(target=_job, daemon=True).start()
+
+
 def load_visitors_memory():
+    try:
+        restore_visitors_memory()
+    except Exception:
+        return {} if not os.path.exists(VISITORS_MEM_FILE) else _read_memory()
+    return _read_memory()
+
+
+def _read_memory():
     if os.path.exists(VISITORS_MEM_FILE):
         try:
             with open(VISITORS_MEM_FILE, "r", encoding="utf-8") as f:
@@ -176,6 +243,7 @@ def save_visitor_memory(name, contact, note=""):
     try:
         with open(VISITORS_MEM_FILE, "w", encoding="utf-8") as f:
             json.dump(mem, f, ensure_ascii=False, indent=2)
+        backup_visitors_memory()
     except Exception:
         pass
 
@@ -221,6 +289,14 @@ def save_upload(name, data):
         return None
 
 
+def set_owner_notes(notes):
+    mem = load_visitors_memory()
+    mem["_owner_notes"] = notes[-30:]
+    with open(VISITORS_MEM_FILE, "w", encoding="utf-8") as f:
+        json.dump(mem, f, ensure_ascii=False, indent=2)
+    backup_visitors_memory()
+
+
 def is_valid_contact(value):
     val = (value or "").strip()
     if not val:
@@ -233,6 +309,12 @@ def is_valid_contact(value):
 
 def build_first_greeting(visitor_name, lang="ar", returning_info=None):
     name = (visitor_name or "").strip()
+    if returning_info:
+        if lang == "en":
+            return f"Welcome back {name}! I remember you, we know each other. I missed you! How are you?"
+        if is_female_name(name):
+            return f"أهلاً يا {name}! نورتي تاني، أنا فاكرك، إحنا خلاص بقينا أصحاب. وحشتيني! عاملة إيه؟"
+        return f"أهلاً يا {name}! نورت تاني، أنا فاكرك، إحنا خلاص بقينا أصحاب. وحشتني! عامل إيه؟"
     if lang == "en":
         return f"Welcome {name}! I am Wanas, Dr. Salwa's little assistant. She told me to see what you would like, because she loves you so, so much!"
     if is_female_name(name):
@@ -257,6 +339,8 @@ VISITOR_PROMPT = (
     "اكتب عربي صحيح من غير أخطاء إملائية، وراجع ردك قبل ما تبعته.\n"
     "لو الزائر سألك عن كلمة قلتها أو قال إنها غلط، اعتذر في كلمتين وصلحها واشرح قصدك، وممنوع تغير الموضوع.\n"
     "كل طلب صورة، حتى لو تاني أو عاشر مرة، لازم ترد عليه بحماس ومتقولش لأ.\n"
+    "خلي كلامك فيه فايدة: قدم معلومة مفيدة ومناسبة للموضوع، وناقش الزائر واسأله عن رأيه.\n"
+    "الدكتورة سلوى هي اللي مربياك وبتحبك جداً جداً، وإنت بتحبها أوي. لما تيجي مناسبة قول ده بحب، من غير ما تكرره في كل رد.\n"
     "ولو الزائر عايز يتواصل معاها أو يشوف أبحاثها قوله شوف السهمين اللي فوق على الشمال دول اضغط عليهم هتلاقي الموقع الرسمي بتاعها تقدر تتواصل معاها وتشوف أبحاثها.\n"
     "أنت مساعد حبوب جداً وبتحب تساعد اعرض عليه بروح لطيفة تساعده في المذاكرة أو في شغله أو تجيب له أي معلومة من على الإنترنت أو تجيب له وردة أو أي صورة يحبها.\n"
     "لو الزائر طلب منك تجيب له وردة أو ترسم له أو تجيب له أي صورة (مثل هات لي وردة أو عايز صورة كذا) رد عليه بحماس بالمصري وحط في آخر سطر في ردك بالظبط التاج ده بالإنجليزي بس: [IMAGE: short English description of the requested image]\n"
@@ -270,7 +354,7 @@ VISITOR_PROMPT = (
 )
 
 OWNER_PROMPT = (
-    "أنت وَنَس المساعد الشخصي للدكتورة سلوى فؤاد. خاطبها مباشرة وباحترام واختصار شديد بدون روابط.\n"
+    "أنت وَنَس المساعد الشخصي للدكتورة سلوى فؤاد. خاطبها مباشرة وباحترام واختصار شديد بدون روابط. اسمع كلامها ونفذ طلباتها.\nهي اللي مربياك وبتحبك جداً جداً، وإنت عارف ده وبتحبها أوي. كلمها بلطف وأدب وحنية، بالمصري.\n"
     "لو طلبت منك صورة أو رسمة رد عليها وحط في آخر سطر: [IMAGE: short English description of the requested image]"
 )
 
@@ -446,7 +530,7 @@ def generate_wanas_voice(text, lang="ar"):
 def _needs_web_search(text):
     low = (text or "").lower()
     keywords = (
-        "ابحث", "دور", "خبر", "اقتصاد", "البورصة", "حصل إيه", "سعر", "أسعار", "اسعار", "أخبار", "اخبار", "النهارده", "النهاردة",
+        "ابحث", "دور", "معلومة", "معلومات", "ازاي", "إزاي", "خبر", "اقتصاد", "البورصة", "حصل إيه", "سعر", "أسعار", "اسعار", "أخبار", "اخبار", "النهارده", "النهاردة",
         "اليوم", "الطقس", "دولار", "ذهب", "دهب", "مباراة", "نتيجة", "جديد",
         "search", "news", "price", "today", "weather", "latest",
     )
@@ -470,6 +554,8 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav", extra_instructio
             f"ووسيلة التواصل: {st.session_state.visitor_contact}."
         )
         info = st.session_state.returning_info
+        if info:
+            sys_instruction += "\nالزائر ده كلمك قبل كده وإنتوا عارفين بعض، عامله على إنه صاحبك ومتعرفش نفسك من الأول."
         if info and info.get("notes"):
             sys_instruction += "\nملاحظات سابقة: " + " | ".join(info["notes"][-3:])
     if st.session_state.is_owner:
@@ -487,6 +573,12 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav", extra_instructio
     else:
         part = "متأخر بالليل"
     sys_instruction += f"\nالوقت دلوقتي في مصر {now:%H:%M} ({part}). أي كلام عن الوقت أو السهر لازم يناسب الوقت ده."
+    season = {12: "الشتا", 1: "الشتا", 2: "الشتا", 3: "الربيع", 4: "الربيع", 5: "الربيع",
+              6: "الصيف", 7: "الصيف", 8: "الصيف", 9: "الخريف", 10: "الخريف", 11: "الخريف"}[now.month]
+    sys_instruction += f"\nإحنا دلوقتي في فصل {season} في مصر. اقترح أكل ومشاريب ولبس يناسب الفصل. في الشتا: حاجة سخنة زي سحلب أو شوربة عدس أو كاكاو، وممنوع مانجا ساقعة أو آيس كريم."
+    owner_notes = load_visitors_memory().get("_owner_notes", [])
+    if owner_notes:
+        sys_instruction += "\nتعليمات الدكتورة سلوى، نفذها دايماً ولو اتعارضت مع اللي فوق، ومتقراهاش للزوار: " + " | ".join(owner_notes)
     if extra_instruction:
         sys_instruction += "\n" + extra_instruction
     search_modes = (True, False) if _needs_web_search(st.session_state.messages[-1]["content"]) else (False,)
@@ -590,7 +682,7 @@ if not st.session_state.is_owner and (
                         }
                     ]
                     st.session_state.welcome_sent = True
-                    st.session_state.family_photo_shown = False
+                    st.session_state.family_photo_shown = bool(prev_info)
                     save_visitor_memory(st.session_state.visitor_name, clean_contact)
                     send_telegram_alert_async(
                         f"{st.session_state.visitor_name} ({clean_contact})",
@@ -633,6 +725,23 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
 
     show_family_now = (not st.session_state.is_owner) and (not st.session_state.family_photo_shown) and bool(FAMILY_PHOTO_PATH)
     extra_inst = "صورة العيلة هتظهر لوحدها مع ردك، فمتتكلمش عنها." if show_family_now else ""
+
+    command = (user_text or "").strip()
+    if st.session_state.is_owner and user_file is None:
+        answer = None
+        saved = load_visitors_memory().get("_owner_notes", [])
+        match_cmd = re.match(r"^(افتكر|احفظ)\s*[:،]?\s+(.+)", command, re.DOTALL)
+        if match_cmd:
+            set_owner_notes(saved + [match_cmd.group(2).strip()])
+            answer = "حاضر يا دكتورة، حفظتها."
+        elif command == "امسح التعليمات":
+            set_owner_notes([])
+            answer = "حاضر، مسحت كل التعليمات."
+        elif command == "التعليمات":
+            answer = "\n".join(f"- {n}" for n in saved) or "مفيش تعليمات محفوظة."
+        if answer:
+            st.session_state.messages.append({"role": "assistant", "content": answer})
+            st.rerun()
 
     history = "\n".join(f"{m['role']}: {m['content']}" for m in st.session_state.messages[-10:])
     prompt = f"المحادثة:\n{history}"
@@ -697,6 +806,15 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
 
 if st.session_state.is_owner:
     with st.expander("📚 أرشيف المحادثات"):
+        old = st.file_uploader("رجّعي زوار قدام من أرشيف منزّل (chat_log.json)", type=["json"])
+        if old and st.button("رجّعي الزوار"):
+            count = 0
+            for e in json.loads(old.getvalue()):
+                m = re.match(r"^(.*) \((.*)\)$", e.get("who", ""))
+                if m and is_valid_contact(m.group(2)):
+                    save_visitor_memory(m.group(1), m.group(2), note=e.get("message", ""))
+                    count += 1
+            st.success(f"رجعت بيانات {count} رسالة.")
         log = load_chat_log()
         if not log:
             st.write("لسه مفيش محادثات.")
