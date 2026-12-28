@@ -233,7 +233,6 @@ for k, v in {
     "visitor_name": "",
     "visitor_contact": "",
     "gate_audio": None,
-    "gate_audio_err": None,
     "welcome_sent": False,
     "family_photo_shown": False,
     "returning_info": None,
@@ -323,28 +322,26 @@ def generate_chat_image(img_prompt):
 
 def generate_wanas_voice(text, lang="ar"):
     if not FISH_API_KEY:
-        return None, "مفتاح FISH_API_KEY مش موجود"
-    payload = json.dumps(
-        {"text": text, "reference_id": FISH_VOICE_ID, "format": "mp3"}
-    ).encode("utf-8")
-    req = urllib.request.Request(
-        "https://api.fish.audio/v1/tts",
-        data=payload,
-        headers={
-            "Authorization": f"Bearer {FISH_API_KEY}",
-            "Content-Type": "application/json",
-            "model": "s3-pro-free",
-        },
-        method="POST",
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            data = resp.read()
-            if data:
-                return data, None
-            return None, "الموقع رجع ملف صوت فاضي"
-    except Exception as e:
-        return None, f"خطأ الصوت: {str(e)}"
+        return None, "مفتاح FISH_API_KEY مش متضاف في Secrets"
+
+    last_err = ""
+    for tts_model in ("s3-pro-free", "s2.1-pro-free"):
+        try:
+            r = requests.post(
+                "https://api.fish.audio/v1/tts",
+                headers={
+                    "Authorization": f"Bearer {str(FISH_API_KEY).strip()}",
+                    "model": tts_model,
+                },
+                json={"text": text, "reference_id": FISH_VOICE_ID, "format": "mp3"},
+                timeout=60,
+            )
+            if r.status_code == 200 and r.content:
+                return r.content, None
+            last_err = f"{tts_model}: {r.status_code} - {r.text[:200]}"
+        except Exception as e:
+            last_err = f"{tts_model}: {str(e)[:200]}"
+    return None, last_err
 
 
 def _needs_web_search(text):
@@ -421,7 +418,6 @@ with st.sidebar:
 if st.button("عربي" if is_en else "EN", key="lang_toggle"):
     st.session_state.lang = "ar" if is_en else "en"
     st.session_state.gate_audio = None
-    st.session_state.gate_audio_err = None
     st.rerun()
 
 col1, col2 = st.columns([1.2, 4.8], vertical_alignment="center")
@@ -453,7 +449,6 @@ if not st.session_state.is_owner and (
                     st.session_state.visitor_name = (prev_info.get("name") if prev_info else None) or clean_name
                     st.session_state.visitor_contact = clean_contact
                     st.session_state.gate_audio = None
-                    st.session_state.gate_audio_err = None
                     welcome_text = build_first_greeting(
                         st.session_state.visitor_name,
                         lang=st.session_state.lang,
@@ -483,14 +478,13 @@ if not st.session_state.is_owner and (
                 else:
                     st.warning("اكتب اسمك ورقم موبايل صحيح أو بريد إلكتروني صحيح عشان نبدأ.")
 
-        if st.session_state.gate_audio is None and st.session_state.gate_audio_err is None:
-            audio_bytes, audio_err = generate_wanas_voice(gate_text, lang=st.session_state.lang)
+        if st.session_state.gate_audio is None:
+            audio_bytes, gate_err = generate_wanas_voice(gate_text, lang=st.session_state.lang)
             st.session_state.gate_audio = audio_bytes
-            st.session_state.gate_audio_err = audio_err
+            if gate_err:
+                st.warning(gate_err)
         if st.session_state.gate_audio:
             gate_audio_slot.audio(st.session_state.gate_audio, format="audio/mp3", autoplay=True)
-        elif st.session_state.gate_audio_err:
-            gate_audio_slot.error(st.session_state.gate_audio_err)
     st.stop()
 
 
@@ -583,8 +577,6 @@ for idx, msg in enumerate(st.session_state.messages):
             pending_audio_msg = msg
         elif msg.get("audio"):
             st.audio(msg["audio"], format="audio/mp3", autoplay=(idx == len(st.session_state.messages) - 1))
-        elif msg.get("audio_err"):
-            st.error(msg["audio_err"])
 
 user_input = st.chat_input("اكتب رسالتك أو سجل صوت..." if not is_en else "Type or record...", accept_audio=True)
 if user_input:
@@ -608,4 +600,4 @@ if pending_audio_msg is not None and pending_audio_slot is not None:
     if w_audio:
         pending_audio_slot.audio(w_audio, format="audio/mp3", autoplay=True)
     elif w_err:
-        pending_audio_slot.error(w_err)
+        pending_audio_slot.warning(w_err)
