@@ -234,10 +234,10 @@ def is_valid_contact(value):
 def build_first_greeting(visitor_name, lang="ar", returning_info=None):
     name = (visitor_name or "").strip()
     if lang == "en":
-        return f"Welcome {name}! I am Wanas, Dr. Salwa's little assistant. How can I help you?"
+        return f"Welcome {name}! I am Wanas, Dr. Salwa's little assistant. She told me to see what you would like, because she loves you so, so much!"
     if is_female_name(name):
-        return f"نورتي يا {name}! أنا ونس، المساعد الصغير للدكتورة سلوى، وهي بتحب الناس أوي. تحبي أساعدك في إيه؟"
-    return f"نورت يا {name}! أنا ونس، المساعد الصغير للدكتورة سلوى، وهي بتحب الناس أوي. تحب أساعدك في إيه؟"
+        return f"نورتي يا {name}! أنا ونس، المساعد الشخصي للدكتورة سلوى. هي قايلالي أشوفك عايزة إيه وأعمله لك، علشان هي بتحبك قوي قوي قوي!"
+    return f"نورت يا {name}! أنا ونس، المساعد الشخصي للدكتورة سلوى. هي قايلالي أشوفك عايز إيه وأعمله لك، علشان هي بتحبك قوي قوي قوي!"
 
 
 VISITOR_PROMPT = (
