@@ -182,22 +182,10 @@ def is_valid_contact(value):
 def build_first_greeting(visitor_name, lang="ar", returning_info=None):
     name = (visitor_name or "").strip()
     if lang == "en":
-        return (
-            f"Welcome {name}! I am Wanas, Dr. Salwa's little assistant. Do not let my age fool you, I am very smart and I speak both Arabic and English. "
-            "Dr. Salwa always tells me to do anything anyone asks because I love everyone and love connecting with people. "
-            "Tell me what you would like me to bring you, a flower, help with your studies or work, or search anything online for you? Tell me what you want and I will do it for you!"
-        )
+        return f"Welcome {name}! I am Wanas, Dr. Salwa's little assistant. How can I help you?"
     if is_female_name(name):
-        return (
-            f"أنا وَنَس المساعد الصغير بتاع الدكتورة سلوى ميغركش سني، أنا شاطر، وبعرف أتكلم عربي وإنجليزي. نورتي الدنيا كلها يا {name}. "
-            "الدكتورة سلوى موصياني إن أي حد يطلب مني حاجة أعملها له. أنا بحب كل الناس، وبحب التعامل معاهم. "
-            "قوليلي بقى تحبي أجيب لك إيه؟ وردة؟ ولا أساعدك في المذاكرة ولا شغلك؟ ولا أدور لك على أي حاجة على الإنترنت؟ شوفي أنتي عايزة إيه وأنا هعمله لك"
-        )
-    return (
-        f"أنا وَنَس المساعد الصغير بتاع الدكتورة سلوى ميغركش سني، أنا شاطر، وبعرف أتكلم عربي وإنجليزي. نورت الدنيا كلها يا {name}. "
-        "الدكتورة سلوى موصياني إن أي حد يطلب مني حاجة أعملها له. أنا بحب كل الناس، وبحب التعامل معاهم. "
-        "قولي بقى تحب أجيب لك إيه؟ وردة؟ ولا أساعدك في المذاكرة ولا شغلك؟ ولا أدور لك على أي حاجة على الإنترنت؟ شوف أنت عايز إيه وأنا هعمله لك"
-    )
+        return f"نورتي يا {name}! أنا ونس، المساعد الصغير للدكتورة سلوى. تحبي أساعدك في إيه؟"
+    return f"نورت يا {name}! أنا ونس، المساعد الصغير للدكتورة سلوى. تحب أساعدك في إيه؟"
 
 
 VISITOR_PROMPT = (
@@ -321,11 +309,19 @@ def generate_chat_image(img_prompt):
     return None
 
 
+@st.cache_resource
+def _voice_cache():
+    return {"audio": {}, "model": "s3-pro-free"}
+
+
 def generate_wanas_voice(text, lang="ar"):
     if not FISH_API_KEY:
         return None, "مفتاح FISH_API_KEY مش متضاف في Secrets"
     errors = []
-    for tts_model in ("s3-pro-free", "s2.1-pro-free"):
+    cache = _voice_cache()
+    if text in cache["audio"]:
+        return cache["audio"][text], None
+    for tts_model in sorted(("s3-pro-free", "s2.1-pro-free"), key=lambda m: m != cache["model"]):
         try:
             r = requests.post(
                 "https://api.fish.audio/v1/tts",
@@ -337,6 +333,10 @@ def generate_wanas_voice(text, lang="ar"):
                 timeout=60,
             )
             if r.status_code == 200 and r.content:
+                cache["model"] = tts_model
+                if len(cache["audio"]) >= 100:
+                    cache["audio"].clear()
+                cache["audio"][text] = r.content
                 return r.content, None
             errors.append(f"{tts_model}: {r.status_code} - {r.text[:150]}")
         except Exception as e:
