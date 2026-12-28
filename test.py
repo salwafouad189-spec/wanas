@@ -523,7 +523,6 @@ if not st.session_state.is_owner and (
     with gate_container.container():
         st.info(gate_text)
         gate_audio_slot = st.empty()
-        st.caption("Chats are saved." if is_en else "المحادثات بتتحفظ.")
 
         with st.form("visitor_gate"):
             name_in = st.text_input("الاسم" if not is_en else "Your name")
