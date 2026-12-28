@@ -233,6 +233,7 @@ for k, v in {
     "visitor_name": "",
     "visitor_contact": "",
     "gate_audio": None,
+    "gate_audio_err": None,
     "welcome_sent": False,
     "family_photo_shown": False,
     "returning_info": None,
@@ -322,7 +323,7 @@ def generate_chat_image(img_prompt):
 
 def generate_wanas_voice(text, lang="ar"):
     if not FISH_API_KEY:
-        return None, None
+        return None, "مفتاح FISH_API_KEY مش موجود"
     payload = json.dumps(
         {"text": text, "reference_id": FISH_VOICE_ID, "format": "mp3"}
     ).encode("utf-8")
@@ -341,9 +342,9 @@ def generate_wanas_voice(text, lang="ar"):
             data = resp.read()
             if data:
                 return data, None
-    except Exception:
-        pass
-    return None, None
+            return None, "الموقع رجع ملف صوت فاضي"
+    except Exception as e:
+        return None, f"خطأ الصوت: {str(e)}"
 
 
 def _needs_web_search(text):
@@ -420,6 +421,7 @@ with st.sidebar:
 if st.button("عربي" if is_en else "EN", key="lang_toggle"):
     st.session_state.lang = "ar" if is_en else "en"
     st.session_state.gate_audio = None
+    st.session_state.gate_audio_err = None
     st.rerun()
 
 col1, col2 = st.columns([1.2, 4.8], vertical_alignment="center")
@@ -451,6 +453,7 @@ if not st.session_state.is_owner and (
                     st.session_state.visitor_name = (prev_info.get("name") if prev_info else None) or clean_name
                     st.session_state.visitor_contact = clean_contact
                     st.session_state.gate_audio = None
+                    st.session_state.gate_audio_err = None
                     welcome_text = build_first_greeting(
                         st.session_state.visitor_name,
                         lang=st.session_state.lang,
@@ -480,11 +483,14 @@ if not st.session_state.is_owner and (
                 else:
                     st.warning("اكتب اسمك ورقم موبايل صحيح أو بريد إلكتروني صحيح عشان نبدأ.")
 
-        if st.session_state.gate_audio is None:
-            audio_bytes, _ = generate_wanas_voice(gate_text, lang=st.session_state.lang)
+        if st.session_state.gate_audio is None and st.session_state.gate_audio_err is None:
+            audio_bytes, audio_err = generate_wanas_voice(gate_text, lang=st.session_state.lang)
             st.session_state.gate_audio = audio_bytes
+            st.session_state.gate_audio_err = audio_err
         if st.session_state.gate_audio:
             gate_audio_slot.audio(st.session_state.gate_audio, format="audio/mp3", autoplay=True)
+        elif st.session_state.gate_audio_err:
+            gate_audio_slot.error(st.session_state.gate_audio_err)
     st.stop()
 
 
@@ -577,6 +583,8 @@ for idx, msg in enumerate(st.session_state.messages):
             pending_audio_msg = msg
         elif msg.get("audio"):
             st.audio(msg["audio"], format="audio/mp3", autoplay=(idx == len(st.session_state.messages) - 1))
+        elif msg.get("audio_err"):
+            st.error(msg["audio_err"])
 
 user_input = st.chat_input("اكتب رسالتك أو سجل صوت..." if not is_en else "Type or record...", accept_audio=True)
 if user_input:
@@ -599,3 +607,5 @@ if pending_audio_msg is not None and pending_audio_slot is not None:
     pending_audio_msg["needs_audio"] = False
     if w_audio:
         pending_audio_slot.audio(w_audio, format="audio/mp3", autoplay=True)
+    elif w_err:
+        pending_audio_slot.error(w_err)
