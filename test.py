@@ -1,4 +1,3 @@
-import io
 import json
 import os
 import re
@@ -6,7 +5,6 @@ import threading
 import time
 import urllib.parse
 import urllib.request
-import wave
 import requests
 import streamlit as st
 from google import genai
@@ -128,29 +126,16 @@ def is_valid_contact(value):
 
 def build_first_greeting(visitor_name, lang="ar", returning_info=None):
     name = (visitor_name or "").strip()
-    is_returning = bool(returning_info and returning_info.get("visits", 0) > 0)
     if lang == "en":
-        if is_returning:
-            return (
-                f"Welcome back {name}! I remember you and I am really glad you came back. "
-                "Since you gave me your name and number let me show you my picture with Mom and Dad when I was little, cute right? What do you think? "
-                "Dr. Salwa always tells me to do anything anyone asks because she truly loves people and loves connecting with them, so tell me if you want me to bring you a flower, help you with your study or work, or search anything online for you!"
-            )
         return (
-            f"Welcome {name}! I am Wanas, Dr. Salwa Fouad's little assistant, and since you gave me your name and number I am going to show you my picture with Mom and Dad when I was little! "
-            "That is me right there, cute right? What do you think? "
-            "Dr. Salwa always tells me to do anything anyone asks because she truly loves people and loves connecting with them, so tell me if you want me to bring you a flower, help you with your study or work, or search anything online for you!"
-        )
-    if is_returning:
-        return (
-            f"نورت الدنيا تاني يا {name} أنا فاكرك كويس ومبسوط إنك رجعت تكلمني "
-            "وعشان أنت أدتني اسمك ورقم موبايلك أنا بقى هوريك صورتي مع ماما وبابا وأنا صغير هي دي بقى وأنا صغير جميلة صح إيه رأيك "
-            "وعلى فكرة دكتورة سلوى دايما موصياني إن أي حد يطلب مني حاجة أعملها له لأنها بتحب الناس جدا وبتحب تتعامل معاهم فقولي بقى تحب أجيب لك وردة ولا أساعدك في المذاكرة أو شغلك ولا أجيب لك أي حاجة من على الإنترنت شوف أنت عايز إيه وأنا هعملهولك"
+            f"Welcome {name}! I am Wanas, Dr. Salwa's little assistant. Do not let my age fool you, I am very smart and I speak both Arabic and English. "
+            "Dr. Salwa always tells me to do anything anyone asks because I love everyone and love connecting with people. "
+            "Tell me what you would like me to bring you, a flower, help with your studies or work, or search anything online for you? Tell me what you want and I will do it for you!"
         )
     return (
-        f"نورت الدنيا كلها يا {name} أنا وَنَس المساعد الصغير بتاع دكتورة سلوى فؤاد وما يغركش سني أنا شاطر جدا وبعرف أتكلم عربي وإنجليزي "
-        "وعشان أنت أدتني اسمك ورقم موبايلك أنا بقى هوريك صورتي مع ماما وبابا وأنا صغير هي دي بقى وأنا صغير جميلة صح إيه رأيك "
-        "وعلى فكرة دكتورة سلوى دايما موصياني إن أي حد يطلب مني حاجة أعملها له لأنها بتحب الناس جدا وبتحب تتعامل معاهم فقولي بقى تحب أجيب لك وردة ولا أساعدك في المذاكرة أو شغلك ولا أدور لك على أي حاجة من على الإنترنت شوف أنت عايز إيه وأنا هعملهولك"
+        f"أنا وَنَس المساعد الصغير بتاع الدكتورة سلوى يا {name} ميغركش سني أنا شاطر وبعرف أتكلم عربي وإنجليزي نورت الدنيا كلها "
+        "الدكتورة سلوى موصياني إن أي حد يطلب مني حاجة أعملها له أنا بحب كل الناس وبحب التعامل معاهم "
+        "قولي بقى تحب أجيب لك إيه وردة ولا أساعدك في المذاكرة ولا شغلك ولا أدور لك على أي حاجة على الإنترنت وشوف أنت عايز إيه وأنا هعمله لك"
     )
 
 
@@ -176,18 +161,18 @@ OWNER_PROMPT = (
     "لو طلبت منك صورة أو رسمة رد عليها وحط في آخر سطر: [IMAGE: short English description of the requested image]"
 )
 
-MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
+MODELS = ["gemini-2.5-flash-lite", "gemini-2.0-flash", "gemini-3.5-flash-lite", "gemini-3.8-flash"]
 
 for k, v in {
     "lang": "ar",
     "messages": [],
     "is_owner": False,
-    "voice_on_text": False,
+    "voice_on_text": True,
     "visitor_name": "",
     "visitor_contact": "",
     "gate_audio": None,
-    "gate_audio_fmt": "audio/mp3",
     "welcome_sent": False,
+    "family_photo_shown": False,
     "returning_info": None,
 }.items():
     if k not in st.session_state:
@@ -203,19 +188,21 @@ def send_telegram_alert_async(source, content, summary="", audio_bytes=None, aud
     def _job():
         final_content = content
         if audio_bytes and content == "رسالة صوتية":
-            try:
-                resp = client.models.generate_content(
-                    model=MODELS[0],
-                    contents=[
-                        "فرّغ هذه الرسالة الصوتية في سطر واحد فقط بدون مقدمات.",
-                        types.Part.from_bytes(data=audio_bytes, mime_type=audio_mime),
-                    ],
-                )
-                txt = (resp.text or "").strip()
-                if txt:
-                    final_content = txt
-            except Exception:
-                pass
+            for m in MODELS:
+                try:
+                    resp = client.models.generate_content(
+                        model=m,
+                        contents=[
+                            "فرّغ هذه الرسالة الصوتية في سطر واحد فقط بدون مقدمات.",
+                            types.Part.from_bytes(data=audio_bytes, mime_type=audio_mime),
+                        ],
+                    )
+                    txt = (resp.text or "").strip()
+                    if txt:
+                        final_content = txt
+                        break
+                except Exception:
+                    pass
 
         text_msg = f"👤 الزائر: {source}\n💬 الرسالة: {final_content}"
         if summary:
@@ -245,7 +232,7 @@ def send_telegram_alert_async(source, content, summary="", audio_bytes=None, aud
 
 
 def generate_chat_image(img_prompt):
-    for img_model in ("gemini-3.1-flash-lite-image", "gemini-3.1-flash-image"):
+    for img_model in ("gemini-2.5-flash-image", "gemini-3.1-flash-lite-image"):
         try:
             resp = client.models.generate_content(
                 model=img_model,
@@ -271,78 +258,30 @@ def generate_chat_image(img_prompt):
     return None
 
 
-def _pcm_to_wav(pcm_bytes, sample_rate=24000):
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as wf:
-        wf.setnchannels(1)
-        wf.setsampwidth(2)
-        wf.setframerate(sample_rate)
-        wf.writeframes(pcm_bytes)
-    return buf.getvalue()
-
-
-def _gemini_tts(text, lang="ar"):
-    instruction = (
-        f"Read this cheerfully in a friendly young voice: {text}"
-        if lang == "en"
-        else f"اقرأ الكلام ده بصوت طفل مصري مبهج ولطيف وبلهجة مصرية طبيعية: {text}"
-    )
-    for tts_model in ("gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"):
-        try:
-            resp = client.models.generate_content(
-                model=tts_model,
-                contents=instruction,
-                config=types.GenerateContentConfig(
-                    response_modalities=["AUDIO"],
-                    speech_config=types.SpeechConfig(
-                        voice_config=types.VoiceConfig(
-                            prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name="Puck")
-                        )
-                    ),
-                ),
-            )
-            for cand in getattr(resp, "candidates", []) or []:
-                for part in getattr(cand.content, "parts", []) or []:
-                    inline = getattr(part, "inline_data", None)
-                    if inline and getattr(inline, "data", None):
-                        mime = getattr(inline, "mime_type", "") or ""
-                        if "mp3" in mime:
-                            return inline.data, "audio/mp3"
-                        if "wav" in mime:
-                            return inline.data, "audio/wav"
-                        return _pcm_to_wav(inline.data), "audio/wav"
-        except Exception:
-            pass
-    return None, "audio/wav"
-
-
 def generate_wanas_voice(text, lang="ar"):
-    if FISH_API_KEY:
-        payload = json.dumps(
-            {"text": text, "reference_id": FISH_VOICE_ID, "format": "mp3"}
-        ).encode("utf-8")
-        req = urllib.request.Request(
-            "https://api.fish.audio/v1/tts",
-            data=payload,
-            headers={
-                "Authorization": f"Bearer {FISH_API_KEY}",
-                "Content-Type": "application/json",
-                "model": "s3-pro-free",
-            },
-            method="POST",
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=8) as resp:
-                data = resp.read()
-                if data:
-                    return data, "audio/mp3", None
-        except Exception:
-            pass
-
-    g_audio, g_fmt = _gemini_tts(text, lang=lang)
-    if g_audio:
-        return g_audio, g_fmt, None
-    return None, "audio/mp3", None
+    if not FISH_API_KEY:
+        return None, None
+    payload = json.dumps(
+        {"text": text, "reference_id": FISH_VOICE_ID, "format": "mp3"}
+    ).encode("utf-8")
+    req = urllib.request.Request(
+        "https://api.fish.audio/v1/tts",
+        data=payload,
+        headers={
+            "Authorization": f"Bearer {FISH_API_KEY}",
+            "Content-Type": "application/json",
+            "model": "s3-pro-free",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = resp.read()
+            if data:
+                return data, None
+    except Exception:
+        pass
+    return None, None
 
 
 def _needs_web_search(text):
@@ -355,7 +294,7 @@ def _needs_web_search(text):
     return any(k in low for k in keywords)
 
 
-def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav"):
+def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav", extra_instruction=""):
     contents = prompt
     if audio_bytes:
         contents = [prompt, types.Part.from_bytes(data=audio_bytes, mime_type=audio_mime)]
@@ -368,6 +307,8 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav"):
         info = st.session_state.returning_info
         if info and info.get("notes"):
             sys_instruction += "\nملاحظات سابقة عنه: " + " | ".join(info["notes"][-3:])
+    if extra_instruction:
+        sys_instruction += "\n" + extra_instruction
     search_modes = (True, False) if _needs_web_search(prompt) else (False,)
     last_err = ""
     for model_name in MODELS:
@@ -449,14 +390,15 @@ if not st.session_state.is_owner and (
                     {
                         "role": "assistant",
                         "content": welcome_text,
-                        "image": FAMILY_PHOTO_PATH,
+                        "image": None,
+                        "family_image": None,
                         "audio": None,
-                        "audio_fmt": "audio/mp3",
                         "audio_err": None,
                         "needs_audio": True,
                     }
                 ]
                 st.session_state.welcome_sent = True
+                st.session_state.family_photo_shown = False
                 save_visitor_memory(st.session_state.visitor_name, clean_contact)
                 send_telegram_alert_async(
                     f"{st.session_state.visitor_name} ({clean_contact})",
@@ -468,29 +410,29 @@ if not st.session_state.is_owner and (
                 st.warning("اكتب اسمك ورقم موبايل صحيح أو بريد إلكتروني صحيح عشان نبدأ.")
 
     if st.session_state.gate_audio is None:
-        audio_bytes, audio_fmt, _ = generate_wanas_voice(gate_text, lang=st.session_state.lang)
+        audio_bytes, _ = generate_wanas_voice(gate_text, lang=st.session_state.lang)
         st.session_state.gate_audio = audio_bytes
-        st.session_state.gate_audio_fmt = audio_fmt
     if st.session_state.gate_audio:
-        gate_audio_slot.audio(st.session_state.gate_audio, format=st.session_state.gate_audio_fmt, autoplay=True)
+        gate_audio_slot.audio(st.session_state.gate_audio, format="audio/mp3", autoplay=True)
     st.stop()
 
 for idx, msg in enumerate(st.session_state.messages):
     avatar = ICON_PATH if msg["role"] == "assistant" else None
     with st.chat_message(msg["role"], avatar=avatar):
         st.markdown(msg["content"])
+        if msg.get("family_image"):
+            st.image(msg["family_image"], width=320)
         if msg.get("image"):
             st.image(msg["image"], width=320)
         if msg.get("needs_audio"):
-            w_audio, w_fmt, w_err = generate_wanas_voice(msg["content"], lang=st.session_state.lang)
+            w_audio, w_err = generate_wanas_voice(msg["content"], lang=st.session_state.lang)
             msg["audio"] = w_audio
-            msg["audio_fmt"] = w_fmt
             msg["audio_err"] = w_err
             msg["needs_audio"] = False
         if msg.get("audio_err"):
             st.caption(msg["audio_err"])
         if msg.get("audio"):
-            st.audio(msg["audio"], format=msg.get("audio_fmt", "audio/mp3"), autoplay=(idx == len(st.session_state.messages) - 1))
+            st.audio(msg["audio"], format="audio/mp3", autoplay=(idx == len(st.session_state.messages) - 1))
 
 
 def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/wav", voice_reply=False):
@@ -502,10 +444,23 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
     display_text = user_text or "رسالة صوتية"
     st.session_state.messages.append({"role": "user", "content": display_text})
 
+    show_family_now = (not st.session_state.is_owner) and (not st.session_state.family_photo_shown) and bool(FAMILY_PHOTO_PATH)
+    extra_inst = ""
+    if show_family_now:
+        extra_inst = (
+            "مهم جدا في الرد ده: ابدأ الأول بروح حلوة وقول للزائر شوف صورتي وأنا صغير مع ماما وبابا إيه رأيك فيها، "
+            "وبعدها على طول رد على كلامه أو طلبه عادي."
+        )
+
     history = "\n".join(f"{m['role']}: {m['content']}" for m in st.session_state.messages[-4:])
     prompt = f"المحادثة:\n{history}"
     with st.spinner("ونس بيرد..." if not is_en else "Wanas is replying..."):
-        reply, err = ask_wanas(prompt, audio_bytes=user_audio_bytes, audio_mime=audio_mime)
+        reply, err = ask_wanas(
+            prompt,
+            audio_bytes=user_audio_bytes,
+            audio_mime=audio_mime,
+            extra_instruction=extra_inst,
+        )
 
     img_data = None
     match = re.search(r"\[IMAGE:\s*(.+?)\]", reply, re.IGNORECASE | re.DOTALL)
@@ -514,6 +469,9 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
         reply = re.sub(r"\[IMAGE:\s*.+?\]", "", reply, flags=re.IGNORECASE | re.DOTALL).strip()
         with st.spinner("ونس بيجيبلك الصورة..." if not is_en else "Wanas is getting your image..."):
             img_data = generate_chat_image(img_prompt)
+
+    if show_family_now:
+        st.session_state.family_photo_shown = True
 
     if not st.session_state.is_owner:
         save_visitor_memory(
@@ -527,9 +485,9 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
         {
             "role": "assistant",
             "content": reply,
+            "family_image": FAMILY_PHOTO_PATH if show_family_now else None,
             "image": img_data,
             "audio": None,
-            "audio_fmt": "audio/mp3",
             "audio_err": None,
             "needs_audio": need_voice,
         }
