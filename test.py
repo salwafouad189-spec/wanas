@@ -174,7 +174,7 @@ OWNER_PROMPT = (
     "لو طلبت منك صورة أو رسمة رد عليها وحط في آخر سطر: [IMAGE: short English description of the requested image]"
 )
 
-MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
+MODELS = ["gemini-2.5-flash-lite", "gemini-2.5-flash"]
 
 for k, v in {
     "lang": "ar",
@@ -267,27 +267,76 @@ def generate_chat_image(img_prompt):
     return None
 
 
+def _fallback_tts(text, lang="ar"):
+    clean = re.sub(r"\s+", " ", (text or "")).strip()
+    if not clean:
+        return None
+    words = clean.split(" ")
+    chunks = []
+    cur = ""
+    for w in words:
+        if len(cur) + len(w) + 1 <= 180:
+            cur = (cur + " " + w).strip()
+        else:
+            if cur:
+                chunks.append(cur)
+            cur = w
+    if cur:
+        chunks.append(cur)
+    audio_parts = []
+    tl = "en" if lang == "en" else "ar"
+    for chunk in chunks:
+        try:
+            r = requests.get(
+                "https://translate.google.com/translate_tts",
+                params={"ie": "UTF-8", "q": chunk, "tl": tl, "client": "tw-ob"},
+                headers={"User-Agent": "Mozilla/5.0"},
+                timeout=6,
+            )
+            if r.status_code == 200 and r.content:
+                audio_parts.append(r.content)
+        except Exception:
+            pass
+    return b"".join(audio_parts) if audio_parts else None
+
+
 def generate_wanas_voice(text, lang="ar"):
-    if not FISH_API_KEY:
-        return None, "FISH_API_KEY ناقص"
-    payload = json.dumps(
-        {"text": text, "reference_id": FISH_VOICE_ID, "format": "mp3"}
-    ).encode("utf-8")
-    req = urllib.request.Request(
-        "https://api.fish.audio/v1/tts",
-        data=payload,
-        headers={
-            "Authorization": f"Bearer {FISH_API_KEY}",
-            "Content-Type": "application/json",
-            "model": "s3-pro-free",
-        },
-        method="POST",
+    if FISH_API_KEY:
+        payload = json.dumps(
+            {"text": text, "reference_id": FISH_VOICE_ID, "format": "mp3"}
+        ).encode("utf-8")
+        req = urllib.request.Request(
+            "https://api.fish.audio/v1/tts",
+            data=payload,
+            headers={
+                "Authorization": f"Bearer {FISH_API_KEY}",
+                "Content-Type": "application/json",
+                "model": "s3-pro-free",
+            },
+            method="POST",
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=4) as resp:
+                data = resp.read()
+                if data:
+                    return data, None
+        except Exception:
+            pass
+
+    fallback_audio = _fallback_tts(text, lang=lang)
+    if fallback_audio:
+        return fallback_audio, None
+    return None, None
+
+
+def _needs_web_search(text):
+    low = (text or "").lower()
+    keywords = (
+        "ابحث", "دور", "سعر", "أسعار", "اسعار", "أخبار", "اخبار", "النهارده", "النهاردة",
+        "اليوم", "الطقس", "دولار", "ذهب", "دهب", "مباراة", "نتيجة", "جديد",
+        "search", "news", "price", "today", "weather", "latest",
     )
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            return resp.read(), None
-    except Exception as e:
-        return None, f"خطأ صوت: {str(e)[:60]}"
+    return any(k in low for k in keywords)
 
 
 def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav"):
@@ -303,13 +352,14 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav"):
         info = st.session_state.returning_info
         if info and info.get("notes"):
             sys_instruction += "\nملاحظات سابقة عنه: " + " | ".join(info["notes"][-3:])
+    search_modes = (True, False) if _needs_web_search(prompt) else (False,)
     last_err = ""
     for model_name in MODELS:
-        for use_search in (True, False):
+        for use_search in search_modes:
             try:
                 cfg_kwargs = {
                     "system_instruction": sys_instruction,
-                    "max_output_tokens": 1000,
+                    "max_output_tokens": 800,
                 }
                 if use_search:
                     cfg_kwargs["tools"] = [types.Tool(google_search=types.GoogleSearch())]
