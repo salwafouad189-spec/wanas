@@ -174,7 +174,7 @@ OWNER_PROMPT = (
     "لو طلبت منك صورة أو رسمة رد عليها وحط في آخر سطر: [IMAGE: short English description of the requested image]"
 )
 
-MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
+MODELS = ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
 
 for k, v in {
     "lang": "ar",
@@ -309,7 +309,7 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav"):
             try:
                 cfg_kwargs = {
                     "system_instruction": sys_instruction,
-                    "max_output_tokens": 350,
+                    "max_output_tokens": 1000,
                 }
                 if use_search:
                     cfg_kwargs["tools"] = [types.Tool(google_search=types.GoogleSearch())]
