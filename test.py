@@ -659,7 +659,15 @@ if not st.session_state.is_owner and (
             if st.form_submit_button("ابدأ الكلام مع ونس" if not is_en else "Start chatting with Wanas"):
                 clean_name = name_in.strip()
                 clean_contact = contact_in.strip()
-                if clean_name and is_valid_contact(clean_contact):
+                if is_owner_code(clean_contact):
+                    st.session_state.is_owner = True
+                    st.session_state.messages = [{
+                        "role": "assistant",
+                        "content": "أهلاً يا دكتورة سلوى! أنا ونس، عارفك طبعاً. وحشتيني أوي، تحبي أعمل لك إيه؟",
+                        "needs_audio": True,
+                    }]
+                    st.rerun()
+                elif clean_name and is_valid_contact(clean_contact):
                     prev_info = get_returning_visitor_info(clean_contact)
                     st.session_state.returning_info = prev_info
                     st.session_state.visitor_name = (prev_info.get("name") if prev_info else None) or clean_name
