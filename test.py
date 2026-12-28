@@ -400,6 +400,13 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav", extra_instructio
 with st.sidebar:
     st.subheader("Dr. Salwa Fouad | د. سلوى فؤاد")
     st.link_button("🌐 Official Website", WEBSITE_URL, use_container_width=True)
+    if st.button("🔊 اختبار الصوت"):
+        test_audio, test_err = generate_wanas_voice("إزيك؟ أنا ونس.")
+        if test_audio:
+            st.success(f"الخدمة شغالة، حجم الصوت: {len(test_audio)} بايت")
+            st.audio(test_audio, format="audio/mp3")
+        else:
+            st.error(test_err or "مفيش رد من خدمة الصوت")
     st.session_state.voice_on_text = st.toggle("الرد الصوتي للرسائل النصية", value=st.session_state.voice_on_text)
     if not st.session_state.is_owner:
         code = st.text_input("رمز المالك", type="password").strip()
