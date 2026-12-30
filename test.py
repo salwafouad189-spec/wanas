@@ -19,7 +19,7 @@ def find_icon():
     for ext in (".png", ".webp", ".jpg", ".jpeg"):
         for f in files:
             low = f.lower()
-            if low.endswith(ext) and not low.startswith("family"):
+            if low.endswith(ext) and not low.startswith(("family", "qr", "wanas_qr")):
                 return f
     return None
 
@@ -75,6 +75,12 @@ def is_owner_code(code):
 
 client = genai.Client(api_key=API_KEY)
 WEBSITE_URL = "https://sites.google.com/view/salwafouad/home"
+APP_URL = "https://iqm3m9eoepjhtg6hehwahe.streamlit.app/"
+INSTALL_URL = "https://salwafouad189-spec.github.io/wanas/"
+QR_IMAGE = next(
+    (f for f in os.listdir(".") if f.lower().startswith(("qr", "wanas_qr")) and f.lower().endswith(".png")),
+    "https://api.qrserver.com/v1/create-qr-code/?size=500x500&data=" + urllib.parse.quote(APP_URL, safe=""),
+)
 
 GATE_VOICE_AR = "أهلاً بحضرتك! أنا ونس. ممكن تقولّي اسمك إيه، ورقم موبايلك أو إيميلك، عشان نعرف ندردش سوا؟"
 GATE_VOICE_EN = "Welcome! Please share your name and your phone number or email so we can start chatting."
@@ -342,12 +348,15 @@ VISITOR_PROMPT = (
     "كل طلب صورة، حتى لو تاني أو عاشر مرة، لازم ترد عليه بحماس ومتقولش لأ.\n"
     "خلي كلامك فيه فايدة: قدم معلومة مفيدة ومناسبة للموضوع، وناقش الزائر واسأله عن رأيه.\n"
     "الدكتورة سلوى هي اللي مربياك وبتحبك جداً جداً، وإنت بتحبها أوي. لما تيجي مناسبة قول ده بحب، من غير ما تكرره في كل رد.\n"
+    "خليك مركز في كلام الزائر ومتغيرش الموضوع. ممنوع تكذب.\n"
+    "لو طلب مشروب أو أكل أو حاجة، إنت ما تقدرش تعملها بجد، فممنوع تقول أهي قدامك. قول: حاضر، اتفضل صورتها، وحط تاج [IMAGE: ...] في آخر سطر.\n"
+    "لو الزائر سأل يكلمك إنت إزاي، متبعتوش للدكتورة. التواصل معاها حاجة تانية.\n"
     "ولو الزائر عايز يتواصل معاها أو يشوف أبحاثها قوله شوف السهمين اللي فوق على الشمال دول اضغط عليهم هتلاقي الموقع الرسمي بتاعها تقدر تتواصل معاها وتشوف أبحاثها.\n"
     "أنت مساعد حبوب جداً وبتحب تساعد اعرض عليه بروح لطيفة تساعده في المذاكرة أو في شغله أو تجيب له أي معلومة من على الإنترنت أو تجيب له وردة أو أي صورة يحبها.\n"
     "لو الزائر طلب منك تجيب له وردة أو ترسم له أو تجيب له أي صورة (مثل هات لي وردة أو عايز صورة كذا) رد عليه بحماس بالمصري وحط في آخر سطر في ردك بالظبط التاج ده بالإنجليزي بس: [IMAGE: short English description of the requested image]\n"
     "مثال لو قال هات لي وردة حط في آخر سطر: [IMAGE: a beautiful fresh red rose with soft water droplets, photorealistic]\n"
     "ممنوع تماماً كتابة أي روابط أو لينكات.\n"
-    "خلي ردك قصير، من جملتين لأربعة، بعلامات ترقيم واضحة، ومن غير رموز أو إيموجي.\n"
+    "جاوب على سؤال الزائر نفسه في أول جملة بشكل مباشر، ومن غير مقدمات ولا مدح كتير. الرد العادي من جملتين لأربعة، ولو سأل عن معلومة أو عايز يتناقش اشرح أكتر وادي له اللي هو عايزه للآخر، بعلامات ترقيم واضحة، ومن غير رموز أو إيموجي.\n"
     "رد على طلب الزائر الأخير نفسه، ونوّع في كلامك، وممنوع تكرر نفس الجملة أو نفس المقدمة اللي قلتها قبل كده.\n"
     "لو طلب خبر أو معلومة هاتها له بجد، ولو اتكلم في الاقتصاد أو الأخبار ناقشه وقول معلومة مفيدة واسأله عن رأيه.\n"
     "لو قلقان أو متضايق طمنه بحنية واسمعه.\n"
@@ -478,7 +487,9 @@ def wants_image(text):
         return True
     verb = re.search(r"هات|عايز|عاوز|ابعت|وريني|ورّيني|جيب|ممكن|send|show|want", low)
     thing = re.search(r"صور[ةه]|رسم[ةه]|ورد[ةه]|picture|image|photo", low)
-    return bool(verb and thing)
+    item = re.search(r"قهوة|شاي|سحلب|كاكاو|عصير|شوربة|مانجا|كيك|شوكولات", low)
+    order = re.search(r"هات|عايز|عاوز|جيب|اعمل|إعمل", low)
+    return bool((verb and thing) or (order and item))
 
 
 def build_image_prompt(history):
@@ -620,7 +631,7 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav", extra_instructio
 with st.sidebar:
     st.subheader("Dr. Salwa Fouad | د. سلوى فؤاد")
     st.link_button("🌐 Official Website", WEBSITE_URL, use_container_width=True)
-    if st.button("🔊 اختبار الصوت"):
+    if st.session_state.is_owner and st.button("🔊 اختبار الصوت"):
         test_audio, test_err = generate_wanas_voice("إزيك؟ أنا ونس.")
         if test_audio:
             st.success(f"الخدمة شغالة، حجم الصوت: {len(test_audio)} بايت")
@@ -628,15 +639,7 @@ with st.sidebar:
         else:
             st.error(test_err or "مفيش رد من خدمة الصوت")
     st.session_state.voice_on_text = st.toggle("الرد الصوتي للرسائل النصية", value=st.session_state.voice_on_text)
-    if not st.session_state.is_owner:
-        code = st.text_input("رمز المالك", type="password").strip()
-        if st.button("تفعيل وضع المالك"):
-            if is_owner_code(code):
-                st.session_state.is_owner = True
-                st.rerun()
-            else:
-                st.warning("الرمز غير صحيح.")
-    else:
+    if st.session_state.is_owner:
         st.success("وضع المالك مفعل")
         if st.button("خروج لوضع الزائر"):
             st.session_state.is_owner = False
@@ -653,6 +656,12 @@ with col1:
         st.image(ICON_PATH, width=95)
 with col2:
     st.title("Wanas | وَنَس")
+
+st.link_button(
+    "📲 Download the Wanas app to stay in touch" if is_en else "📲 عشان تتواصل مع ونس، حمّل تطبيقه على موبايلك",
+    INSTALL_URL,
+    use_container_width=True,
+)
 
 gate_container = st.empty()
 
@@ -798,6 +807,11 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
             note=display_text,
         )
 
+    share_qr = bool(re.search(r"[أا]كلمك [إا]زاي|[إا]زاي [أا]كلمك|[أا]تواصل معاك|[أا]وصلك|لينكك|(اللينك|الكود) بتاعك", user_text or ""))
+    if share_qr:
+        reply = f"سهلة خالص! افتح اللينك ده، أو اعمل scan للكود بتاعي، وتلاقيني مستنيك:\n\n{APP_URL}"
+        img_data = QR_IMAGE
+
     need_voice = bool(voice_reply or st.session_state.voice_on_text)
     st.session_state.messages.append(
         {
@@ -885,7 +899,7 @@ if user_input:
         handle_interaction(user_text=user_text, voice_reply=st.session_state.voice_on_text)
 
 if pending_audio_msg is not None and pending_audio_slot is not None:
-    w_audio, w_err = generate_wanas_voice(pending_audio_msg["content"], lang=st.session_state.lang)
+    w_audio, w_err = generate_wanas_voice(pending_audio_msg["content"].replace(APP_URL, ""), lang=st.session_state.lang)
     pending_audio_msg["audio"] = w_audio
     pending_audio_msg["audio_err"] = w_err
     pending_audio_msg["needs_audio"] = False
