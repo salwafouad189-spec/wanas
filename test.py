@@ -19,8 +19,7 @@ iframe{flex:1;border:0;width:100%}
 </head>
 <body>
 <div id="bar">
-st.markdown('<button id="install">📲 حمّل تطبيق ونس</button>', unsafe_allow_html=True)  <div id="help" hidden>أندرويد: دوس ⋮ ثم «إضافة إلى الشاشة الرئيسية». آيفون: دوس زرار المشاركة ثم «إضافة إلى الشاشة الرئيسية».</div>
-</div>
+st.markdown('<button id="install">📲 حمّل تطبيق ونس</button><div id="help" hidden>أندرويد: دوس ⋮ ثم «إضافة إلى الشاشة الرئيسية». آيفون: دوس زرار المشاركة ثم «إضافة إلى الشاشة الرئيسية».</div>', unsafe_allow_html=True)</div>
 <iframe src="https://iqm3m9eoepjhtg6hehwahe.streamlit.app/?embed=true" allow="microphone; autoplay" title="Wanas"></iframe>
 <script>
 let prompt_ = null;
