@@ -41,5 +41,19 @@ code = code.replace(
     'search_modes = (True, False) if _needs_web_search(st.session_state.messages[-1]["content"]) else (False,)',
     'search_modes = (True, False)',
 )
-code = code.replace('("s3-pro", "s3-pro-free")', '("s3-pro", "s2.1-pro-free")')
-code = code.replace('"format": "mp3"}', '"format": "mp3", "prosody": {"speed":
+code = code.replace(
+    '("s3-pro", "s3-pro-free")',
+    '("s3-pro", "s2.1-pro-free")',
+)
+speed = '"prosody": {"speed": 1.2}'
+code = code.replace(
+    '"mp3"}',
+    '"mp3", ' + speed + '}',
+)
+code = code.replace(
+    'json={"text": text,',
+    'json={"text": text.replace("ونس", "وَنَس"),',
+)
+code = code.replace("MODELS = [", EXTRA + "MODELS = [", 1)
+
+exec(compile(code, "wanas_patched", "exec"))
