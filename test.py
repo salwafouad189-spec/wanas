@@ -77,12 +77,12 @@ OWNER_PASSCODE = str(st.secrets.get("OWNER_PASSCODE", os.environ.get("OWNER_PASS
 TELEGRAM_BOT_TOKEN = str(st.secrets.get("TELEGRAM_BOT_TOKEN", os.environ.get("TELEGRAM_BOT_TOKEN", ""))).strip()
 TELEGRAM_CHAT_ID = str(st.secrets.get("TELEGRAM_CHAT_ID", os.environ.get("TELEGRAM_CHAT_ID", ""))).strip()
 
-OWNER_PASSCODE_HASH = "87910847e5a6e6d6d7bb8f17aa38b1d735be3d0e3ed5bd9c4c7985d1c83bf886"
+OWNER_PASSCODE_HASH = "0f2fa4237a357a8b42efa0b7c16649c06bdd1520dba65fe60b3c87e5293b3843"
 
 
 def is_owner_code(code):
-    if OWNER_PASSCODE:
-        return code == OWNER_PASSCODE
+    if OWNER_PASSCODE and code == OWNER_PASSCODE:
+        return True
     return hashlib.sha256(code.encode("utf-8")).hexdigest() == OWNER_PASSCODE_HASH
 
 
