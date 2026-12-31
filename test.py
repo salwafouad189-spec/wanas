@@ -47,17 +47,26 @@ def find_icon():
     return None
 
 
-def find_family_photo():
-    files = os.listdir(".")
-    for f in files:
-        low = f.lower()
-        if low.startswith("family") and low.endswith((".jpg", ".jpeg", ".png", ".webp")):
-            return f
-    return None
+def find_family_photos():
+    return sorted(
+        f for f in os.listdir(".")
+        if f.lower().startswith("family") and f.lower().endswith((".jpg", ".jpeg", ".png", ".webp"))
+    )
+
+
+def wants_family_photos(text):
+    return bool(re.search(r"صورتك|صورتكم|صورك|(صور[ةه]?|وريني).*(العيل|ماما|بابا|و ?[إا]نت صغير)", text or ""))
+
+
+def says_yes(text):
+    clean = re.sub(r"[^\w\s]", " ", (text or "").lower()).strip()
+    if re.match(r"^(لا|لأ|مش|no)\b", clean):
+        return False
+    return bool(re.match(r"^(اه|أه|آه|ايوه|أيوه|ايوة|أيوة|ايوا|أيوا|نعم|ماشي|طبعا|طبعاً|اكيد|أكيد|ياريت|يا ريت|وريني|ورّيني|اوكي|أوكي|yes|ok|sure)\b", clean))
 
 
 ICON_PATH = find_icon()
-FAMILY_PHOTO_PATH = find_family_photo()
+FAMILY_PHOTOS = find_family_photos()
 
 st.set_page_config(
     page_title="Wanas | وَنَس",
@@ -403,6 +412,7 @@ for k, v in {
     "gate_audio": None,
     "welcome_sent": False,
     "family_photo_shown": False,
+    "photo_offer_pending": False,
     "returning_info": None,
 }.items():
     if k not in st.session_state:
@@ -744,7 +754,8 @@ if not st.session_state.is_owner and (
                         }
                     ]
                     st.session_state.welcome_sent = True
-                    st.session_state.family_photo_shown = bool(prev_info)
+                    st.session_state.family_photo_shown = False
+                    st.session_state.photo_offer_pending = False
                     save_visitor_memory(st.session_state.visitor_name, clean_contact)
                     send_telegram_alert_async(
                         f"{st.session_state.visitor_name} ({clean_contact})",
@@ -785,8 +796,25 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
         display_text = f"📎 {file_name}\n{user_text or 'لخص الملف ده'}"
     st.session_state.messages.append({"role": "user", "content": display_text})
 
-    show_family_now = (not st.session_state.is_owner) and (not st.session_state.family_photo_shown) and bool(FAMILY_PHOTO_PATH)
-    extra_inst = "صورة العيلة هتظهر لوحدها مع ردك، فمتتكلمش عنها." if show_family_now else ""
+    show_photos = bool(FAMILY_PHOTOS) and user_file is None and (
+        wants_family_photos(user_text)
+        or (st.session_state.photo_offer_pending and says_yes(user_text))
+    )
+    st.session_state.photo_offer_pending = False
+    if show_photos:
+        st.session_state.family_photo_shown = True
+        reply = "دي صوري وأنا صغير! إيه رأيك فيها؟"
+        st.session_state.messages.append({
+            "role": "assistant",
+            "content": reply,
+            "family_image": FAMILY_PHOTOS,
+            "needs_audio": bool(voice_reply or st.session_state.voice_on_text),
+        })
+        if not st.session_state.is_owner:
+            save_visitor_memory(st.session_state.visitor_name, st.session_state.visitor_contact, note=display_text)
+        save_chat_log(visitor_tag, display_text, reply)
+        send_telegram_alert_async(visitor_tag, display_text, summary=reply)
+        st.rerun()
 
     command = (user_text or "").strip()
     if st.session_state.is_owner and user_file is None:
@@ -812,7 +840,7 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
             prompt,
             audio_bytes=user_audio_bytes,
             audio_mime=audio_mime,
-            extra_instruction=extra_inst + ("\nفيه ملف مرفق: لخصه في نقط بسيطة وواضحة، وممكن تطول عن أربع جمل." if file_bytes else ""),
+            extra_instruction="متعرضش على الزائر يشوف صورتك، التطبيق بيعمل ده لوحده." + ("\nفيه ملف مرفق: لخصه في نقط بسيطة وواضحة، وممكن تطول عن أربع جمل." if file_bytes else ""),
             file_bytes=file_bytes,
             file_mime=file_mime,
         )
@@ -829,11 +857,6 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
         if not img_data:
             reply += "\n\nمعلش، الصورة ما طلعتش المرة دي. جرب تاني."
 
-    if show_family_now:
-        st.session_state.family_photo_shown = True
-        look = "شوفي" if is_female_name(st.session_state.visitor_name) else "شوف"
-        reply = f"{look} دي صورتي وأنا صغير مع ماما وبابا، إيه رأيك فيها؟\n\n{reply}"
-
     if not st.session_state.is_owner:
         save_visitor_memory(
             st.session_state.visitor_name,
@@ -846,12 +869,18 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
         reply = f"سهلة خالص! افتح اللينك ده، أو اعمل scan للكود بتاعي، وتلاقيني مستنيك:\n\n{APP_URL}"
         img_data = QR_IMAGE
 
+    if FAMILY_PHOTOS and not err and not st.session_state.is_owner and not st.session_state.family_photo_shown:
+        ask = "تحبي" if is_female_name(st.session_state.visitor_name) else "تحب"
+        reply += f"\n\n{ask} تشوف{'ي' if ask == 'تحبي' else ''} صوري وأنا صغير؟"
+        st.session_state.family_photo_shown = True
+        st.session_state.photo_offer_pending = True
+
     need_voice = bool(voice_reply or st.session_state.voice_on_text)
     st.session_state.messages.append(
         {
             "role": "assistant",
             "content": reply,
-            "family_image": FAMILY_PHOTO_PATH if show_family_now else None,
+            "family_image": None,
             "image": img_data,
             "audio": None,
             "audio_err": None,
