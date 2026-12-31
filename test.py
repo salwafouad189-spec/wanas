@@ -33,6 +33,19 @@ OWNER_PROMPT = OWNER_PROMPT.replace("واختصار شديد", "وبتفصيل �
 
 '''
 
+FASTER = r'''
+def speed_up(data, speed=1.2):
+    i = data.find(b"fmt ")
+    if i < 0:
+        return data
+    out = bytearray(data)
+    for pos in (i + 12, i + 16):
+        value = int.from_bytes(data[pos:pos + 4], "little")
+        out[pos:pos + 4] = int(value * speed).to_bytes(4, "little")
+    return bytes(out)
+
+'''
+
 code = code.replace(
     'offered = st.session_state.photo_offer_pending or bool(re.search(r"صورتي|صوري", last_bot))',
     'offered = st.session_state.photo_offer_pending',
@@ -49,6 +62,12 @@ code = code.replace(
     'json={"text": text,',
     'json={"text": text.replace("ونس", "وَنَس"),',
 )
-code = code.replace("MODELS = [", EXTRA + "MODELS = [", 1)
+code = code.replace("MODELS = [", EXTRA + FASTER + "MODELS = [", 1)
+
+# تسريع الصوت بعد وصوله
+code = code.replace('"format": "mp3"}', '"format": "wav"}')
+code = code.replace('cache["audio"][text] = r.content', 'cache["audio"][text] = speed_up(r.content)')
+code = code.replace('return r.content, None', 'return cache["audio"][text], None')
+code = code.replace('format="audio/mp3"', 'format="audio/wav"')
 
 exec(compile(code, "wanas_patched", "exec"))
