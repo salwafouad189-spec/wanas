@@ -2,7 +2,8 @@ import base64
 import streamlit as st
 from streamlit.delta_generator import DeltaGenerator
 
-_old_audio = DeltaGenerator.audio
+_old_audio = getattr(DeltaGenerator, "_wanas_old_audio", DeltaGenerator.audio)
+DeltaGenerator._wanas_old_audio = _old_audio
 
 
 def _talk_button(self, data, format="audio/wav", *args, **kwargs):
@@ -94,7 +95,7 @@ def is_owner_code(code):
     return hashlib.sha256(code.encode("utf-8")).hexdigest() == OWNER_PASSCODE_HASH
 
 
-client = genai.Client(api_key=API_KEY)
+client = genai.Client(api_key=API_KEY, http_options=types.HttpOptions(timeout=45000))
 WEBSITE_URL = "https://sites.google.com/view/salwafouad/home"
 APP_URL = "https://iqm3m9eoepjhtg6hehwahe.streamlit.app/"
 INSTALL_URL = "https://salwafouad189-spec.github.io/wanas/"
@@ -389,7 +390,7 @@ OWNER_PROMPT = (
     "لو طلبت منك صورة أو رسمة رد عليها وحط في آخر سطر: [IMAGE: short English description of the requested image]"
 )
 
-MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite", "gemini-2.0-flash"]
+MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]
 
 for k, v in {
     "lang": "ar",
@@ -471,7 +472,7 @@ def send_telegram_alert_async(source, content, summary="", audio_bytes=None, aud
 
 
 def generate_chat_image(img_prompt):
-    for img_model in ("gemini-2.5-flash-image", "gemini-3.1-flash-lite-image"):
+    for img_model in ("gemini-3.1-flash-image", "gemini-3.1-flash-lite-image"):
         try:
             resp = client.models.generate_content(
                 model=img_model,
