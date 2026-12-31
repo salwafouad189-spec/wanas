@@ -36,14 +36,18 @@ def find_family_photos():
 
 
 def wants_family_photos(text):
-    return bool(re.search(r"صورتك|صورتكم|صورك|(صور[ةه]?|وريني).*(العيل|ماما|بابا|و ?[إا]نت صغير)", text or ""))
+    return bool(re.search(
+        r"صورتك|صورتكم|صورك|(صور|وري).*(العيل[ةه]|عيلتك|مامتك|باباك|ماما وبابا|[إا]نت صغير)",
+        text or "",
+    ))
 
 
 def says_yes(text):
     clean = re.sub(r"[^\w\s]", " ", (text or "").lower()).strip()
+    clean = re.sub(r"^(طب|طيب)\s+", "", clean)
     if re.match(r"^(لا|لأ|مش|no)\b", clean):
         return False
-    return bool(re.match(r"^(اه|أه|آه|ايوه|أيوه|ايوة|أيوة|ايوا|أيوا|نعم|ماشي|طبعا|طبعاً|اكيد|أكيد|ياريت|يا ريت|وريني|ورّيني|اوكي|أوكي|yes|ok|sure)\b", clean))
+    return bool(re.match(r"^(اه|أه|آه|ايوه|أيوه|ايوة|أيوة|ايوا|أيوا|نعم|ماشي|طبعا|طبعاً|اكيد|أكيد|ياريت|يا ريت|وريني|ورّيني|ورينا|هات|عايز|عاوز|نفسي|اوكي|أوكي|yes|ok|sure)\b", clean))
 
 
 ICON_PATH = find_icon()
@@ -401,7 +405,7 @@ OWNER_PROMPT = (
     "لو طلبت منك صورة أو رسمة رد عليها وحط في آخر سطر: [IMAGE: short English description of the requested image]"
 )
 
-MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash-lite"]
+MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-3.1-flash-lite", "gemini-3.6-flash"]
 
 for k, v in {
     "lang": "ar",
@@ -643,6 +647,7 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav", extra_instructio
     if extra_instruction:
         sys_instruction += "\n" + extra_instruction
     search_modes = (True, False) if _needs_web_search(st.session_state.messages[-1]["content"]) else (False,)
+    errors = {}
     last_err = ""
     deadline = time.time() + 45
     for model_name in MODELS:
@@ -669,8 +674,11 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav", extra_instructio
                 if txt:
                     return txt, None
             except Exception as e:
-                last_err = f"{model_name}: {str(e)[:150] or 'انتهت المهلة من غير رد'}"
-    return (f"تعذر الرد الآن: {last_err}" if last_err else "تعذر الرد الآن."), last_err
+                errors[model_name] = f"{model_name}: {str(e)[:100] or 'انتهت المهلة من غير رد'}"
+    last_err = " || ".join(errors.values()) or "رد فاضي"
+    if st.session_state.is_owner:
+        return f"تعذر الرد الآن: {last_err}", last_err
+    return "معلش، مش قادر أرد دلوقتي. جرّب تاني بعد شوية.", last_err
 
 
 with st.sidebar:
@@ -797,9 +805,11 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
         display_text = f"📎 {file_name}\n{user_text or 'لخص الملف ده'}"
     st.session_state.messages.append({"role": "user", "content": display_text})
 
+    last_bot = next((m["content"] for m in reversed(st.session_state.messages[:-1]) if m["role"] == "assistant"), "")
+    offered = st.session_state.photo_offer_pending or bool(re.search(r"تشوفي?\s.*(صورتي|صوري)", last_bot))
     show_photos = bool(FAMILY_PHOTOS) and user_file is None and (
         wants_family_photos(user_text)
-        or (st.session_state.photo_offer_pending and says_yes(user_text))
+        or (offered and says_yes(user_text))
     )
     st.session_state.photo_offer_pending = False
     if show_photos:
@@ -841,7 +851,7 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
             prompt,
             audio_bytes=user_audio_bytes,
             audio_mime=audio_mime,
-            extra_instruction="متعرضش على الزائر يشوف صورتك، التطبيق بيعمل ده لوحده." + ("\nفيه ملف مرفق: لخصه في نقط بسيطة وواضحة، وممكن تطول عن أربع جمل." if file_bytes else ""),
+            extra_instruction="متعرضش على الزائر يشوف صورتك، التطبيق بيعمل ده لوحده. ممنوع تحط تاج IMAGE لأي صورة ليك أنت أو لعيلتك، وممنوع تقول إنك بعتها." + ("\nفيه ملف مرفق: لخصه في نقط بسيطة وواضحة، وممكن تطول عن أربع جمل." if file_bytes else ""),
             file_bytes=file_bytes,
             file_mime=file_mime,
         )
@@ -852,6 +862,8 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
     img_prompt = match.group(1).strip() if match else None
     if not err and wants_image(user_text):
         img_prompt = build_image_prompt(history) or img_prompt
+    if re.search(r"صورتي|صوري", reply):
+        img_prompt = None
     if img_prompt:
         with st.spinner("ونس بيجيبلك الصورة..." if not is_en else "Wanas is getting your image..."):
             img_data = generate_chat_image(img_prompt)
@@ -892,7 +904,7 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
     send_telegram_alert_async(
         visitor_tag,
         display_text,
-        summary=(err or reply[:120]),
+        summary=(err[:600] if err else reply[:120]),
         audio_bytes=user_audio_bytes,
         audio_mime=audio_mime,
         file_bytes=file_bytes,
