@@ -1,5 +1,4 @@
 from pathlib import Path
-import streamlit.components.v1 as components
 
 code = Path("original.py").read_text(encoding="utf-8")
 
@@ -53,28 +52,3 @@ code = code.replace(
 code = code.replace("MODELS = [", EXTRA + "MODELS = [", 1)
 
 exec(compile(code, "wanas_patched", "exec"))
-
-# تسريع صوت ونس وقت التشغيل (غيّري 1.15 لو محتاجة)
-components.html("""
-<script>
-const p = window.parent.document;
-if (!p.getElementById("wanas-speed")) {
-  const s = p.createElement("script");
-  s.id = "wanas-speed";
-  s.textContent = `
-    function speedUp(doc) {
-      doc.querySelectorAll("audio").forEach(a => {
-        a.preservesPitch = true;
-        a.defaultPlaybackRate = 1.15;
-        a.playbackRate = 1.15;
-      });
-      doc.querySelectorAll("iframe").forEach(f => {
-        try { if (f.contentDocument) speedUp(f.contentDocument); } catch (e) {}
-      });
-    }
-    setInterval(() => speedUp(document), 200);
-  `;
-  p.head.appendChild(s);
-}
-</script>
-""", height=0)
