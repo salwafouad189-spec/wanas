@@ -19,7 +19,7 @@ def _talk_button(self, data, format="audio/wav", *args, **kwargs):
         st.iframe(html, height=80)
 
 
-DeltaGenerator.audio = _talk_buttonimport hashlib
+DeltaGenerator.audio = _talk_button import hashlib
 import json
 import os
 import re
