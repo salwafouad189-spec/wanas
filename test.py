@@ -28,6 +28,7 @@ import threading
 import time
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import requests
@@ -95,7 +96,7 @@ def is_owner_code(code):
     return hashlib.sha256(code.encode("utf-8")).hexdigest() == OWNER_PASSCODE_HASH
 
 
-client = genai.Client(api_key=API_KEY, http_options=types.HttpOptions(timeout=45000))
+client = genai.Client(api_key=API_KEY, http_options=types.HttpOptions(timeout=20000))
 WEBSITE_URL = "https://sites.google.com/view/salwafouad/home"
 APP_URL = "https://iqm3m9eoepjhtg6hehwahe.streamlit.app/"
 INSTALL_URL = "https://salwafouad189-spec.github.io/wanas/"
@@ -390,7 +391,7 @@ OWNER_PROMPT = (
     "لو طلبت منك صورة أو رسمة رد عليها وحط في آخر سطر: [IMAGE: short English description of the requested image]"
 )
 
-MODELS = ["gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-2.5-flash-lite"]
+MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash", "gemini-2.5-flash-lite"]
 
 for k, v in {
     "lang": "ar",
@@ -547,7 +548,7 @@ def generate_wanas_voice(text, lang="ar"):
                     "model": tts_model,
                 },
                 json={"text": text, "reference_id": FISH_VOICE_ID, "format": "mp3"},
-                timeout=90,
+                timeout=30,
             )
             if r.status_code == 200 and r.content:
                 cache["model"] = tts_model
@@ -569,6 +570,11 @@ def _needs_web_search(text):
         "search", "news", "price", "today", "weather", "latest",
     )
     return any(k in low for k in keywords)
+
+
+@st.cache_resource
+def _gemini_pool():
+    return ThreadPoolExecutor(max_workers=16)
 
 
 def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav", extra_instruction="", file_bytes=None, file_mime=None):
@@ -627,8 +633,12 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav", extra_instructio
         sys_instruction += "\n" + extra_instruction
     search_modes = (True, False) if _needs_web_search(st.session_state.messages[-1]["content"]) else (False,)
     last_err = ""
+    deadline = time.time() + 45
     for model_name in MODELS:
         for use_search in search_modes:
+            remaining = deadline - time.time()
+            if remaining <= 1:
+                break
             try:
                 cfg_kwargs = {
                     "system_instruction": sys_instruction,
@@ -637,16 +647,18 @@ def ask_wanas(prompt, audio_bytes=None, audio_mime="audio/wav", extra_instructio
                 }
                 if use_search:
                     cfg_kwargs["tools"] = [types.Tool(google_search=types.GoogleSearch())]
-                resp = client.models.generate_content(
+                job = _gemini_pool().submit(
+                    client.models.generate_content,
                     model=model_name,
                     contents=contents,
                     config=types.GenerateContentConfig(**cfg_kwargs),
                 )
+                resp = job.result(timeout=min(20, remaining))
                 txt = (resp.text or "").strip()
                 if txt:
                     return txt, None
             except Exception as e:
-                last_err = str(e)[:120]
+                last_err = f"{model_name}: {str(e)[:150] or 'انتهت المهلة من غير رد'}"
     return (f"تعذر الرد الآن: {last_err}" if last_err else "تعذر الرد الآن."), last_err
 
 
@@ -898,7 +910,7 @@ for idx, msg in enumerate(st.session_state.messages):
             pending_audio_slot = st.empty()
             pending_audio_msg = msg
         elif msg.get("audio"):
-            st.audio(msg["audio"], format="audio/mp3", autoplay=(idx == len(st.session_state.messages) - 1))
+            st.audio(msg["audio"], format="audio/mp3", autoplay=False)
 
 user_input = st.chat_input("اكتب رسالتك أو سجل صوت..." if not is_en else "Type or record...", accept_audio=True, accept_file=True, file_type=FILE_TYPES)
 if user_input:
