@@ -42,7 +42,4 @@ code = code.replace(
     'search_modes = (True, False)',
 )
 code = code.replace('("s3-pro", "s3-pro-free")', '("s3-pro", "s2.1-pro-free")')
-code = code.replace('json={"text": text,', 'json={"text": text.replace("ونس", "وَنَس"),')
-code = code.replace("MODELS = [", EXTRA + "MODELS = [", 1)
-
-exec(compile(code, "wanas_patched", "exec"))
+code = code.replace('"format": "mp3"}', '"format": "mp3", "prosody": {"speed":
