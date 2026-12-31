@@ -43,7 +43,7 @@ code = code.replace(
 )
 code = code.replace(
     '("s3-pro", "s3-pro-free")',
-    '("s3-pro-free",)',
+    '("s3-pro-free", "s2.1-pro-free")',
 )
 code = code.replace(
     'json={"text": text,',
