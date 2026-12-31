@@ -43,12 +43,7 @@ code = code.replace(
 )
 code = code.replace(
     '("s3-pro", "s3-pro-free")',
-    '("s3-pro", "s2.1-pro-free")',
-)
-speed = '"prosody": {"speed": 1.2}'
-code = code.replace(
-    '"mp3"}',
-    '"mp3", ' + speed + '}',
+    '("s2.1-pro-free",)',
 )
 code = code.replace(
     'json={"text": text,',
