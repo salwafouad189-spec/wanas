@@ -34,8 +34,8 @@ OWNER_PROMPT = OWNER_PROMPT.replace("واختصار شديد", "وبتفصيل �
 '''
 
 FASTER = r'''
-def speed_up(data, speed=1.2):
-    i = data.find(b"fmt ")
+def speed_up(data, speed=1.1):
+i = data.find(b"fmt ")
     if i < 0:
         return data
     out = bytearray(data)
