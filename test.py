@@ -1,4 +1,25 @@
-import hashlib
+import base64
+import streamlit as st
+from streamlit.delta_generator import DeltaGenerator
+
+_old_audio = DeltaGenerator.audio
+
+
+def _talk_button(self, data, format="audio/wav", *args, **kwargs):
+    if not (kwargs.get("autoplay") and isinstance(data, bytes)):
+        return _old_audio(self, data, format, *args, **kwargs)
+    src = "data:audio/mp3;base64," + base64.b64encode(data).decode()
+    html = (
+        f'<audio id="a" src="{src}" autoplay></audio>'
+        '<button onclick="var a=document.getElementById(\'a\');a.currentTime=0;a.play()" '
+        'style="width:100%;padding:16px;font-size:20px;border:0;border-radius:12px;'
+        'background:#1f4e8c;color:#fff">🔊 اسمع ونس</button>'
+    )
+    with self:
+        st.iframe(html, height=80)
+
+
+DeltaGenerator.audio = _talk_buttonimport hashlib
 import json
 import os
 import re
