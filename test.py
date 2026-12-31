@@ -67,8 +67,8 @@ st.markdown(
     """
     <style>
     footer {visibility: hidden; display: none !important;}
-    #MainMenu {visibility: hidden; display: none !important;}
-    .block-container {padding-top: 3rem !important;}
+[data-testid="stToolbarActions"], .stToolbarActions {display: none !important;}
+.block-container {padding-top: 3rem !important;}
     </style>
     """,
     unsafe_allow_html=True,
