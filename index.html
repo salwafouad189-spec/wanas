@@ -8,27 +8,26 @@
   <link rel="icon" href="Wanas.png">
   <link rel="apple-touch-icon" href="Wanas.png">
   <style>
-    body { margin: 0; padding: 32px 20px; background: #fff; color: #12315c; font-family: sans-serif; text-align: center; line-height: 1.9; }
+    body { margin: 0; padding: 32px 20px; background: #fff; color: #12315c; font-family: sans-serif; text-align: center; font-size: 19px; line-height: 2.2; }
     img { width: 140px; max-width: 60%; }
-    #go { display: block; max-width: 320px; margin: 20px auto; padding: 14px; border-radius: 10px; background: #1f4e8c; color: #fff; font-size: 19px; text-decoration: none; }
-    #help { max-width: 360px; margin: 0 auto; padding: 12px; border-radius: 10px; background: #eaf2ff; }
   </style>
 </head>
 <body>
   <img src="Wanas.png" alt="ونس">
-  <h1>Wanas | وَنَس</h1>
-  <a id="go" href="https://iqm3m9eoepjhtg6hehwahe.streamlit.app/">ابدأ الكلام مع ونس</a>
-  <div id="help"></div>
+  <h2>إزاي تحمّل ونس</h2>
+  <div id="steps"></div>
   <script>
-    var app = document.getElementById('go').href;
+    if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) {
+      location.replace('https://iqm3m9eoepjhtg6hehwahe.streamlit.app/?embed=true');
+    }
     var ua = navigator.userAgent;
-    var installed = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
-    if (installed) location.replace(app);
-    var android = /Android/.test(ua);
-    var inFacebook = /FBAN|FBAV|FB_IAB|Instagram/.test(ua);
-    var add = android ? 'دوس ⋮ واختار Add to Home screen' : 'دوس زرار المشاركة واختار Add to Home Screen';
-    document.getElementById('help').innerHTML = '<b>عايز ونس على موبايلك؟</b><br>' +
-      (inFacebook ? 'دوس ⋯ فوق واختار Open in external browser<br>وبعدين ' : '') + add;
+    var list = /Android/.test(ua) ? ['دوس ⋮ اللي فوق في المتصفح', 'اختار Add to Home screen']
+      : /iPhone|iPad/.test(ua) ? ['دوس علامة المشاركة ⬆️ اللي تحت في Safari', 'اختار Add to Home Screen', 'دوس Add']
+      : ['دوس ⋯ اللي فوق في المتصفح', 'اختار More tools وبعدين Apps', 'دوس Install this site as an app'];
+    if (/FBAN|FBAV|FB_IAB|Instagram/.test(ua)) {
+      list.unshift('دوس ⋯ اللي فوق، واختار Open in external browser');
+    }
+    document.getElementById('steps').innerHTML = list.map(function (s, i) { return (i + 1) + '. ' + s; }).join('<br>');
   </script>
 </body>
 </html>
