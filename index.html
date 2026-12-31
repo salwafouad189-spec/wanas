@@ -1,33 +1,41 @@
 <!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Wanas | وَنَس</title>
-  <link rel="manifest" href="manifest.json">
-  <link rel="icon" href="Wanas.png">
-  <link rel="apple-touch-icon" href="Wanas.png">
-  <style>
-    body { margin: 0; padding: 32px 20px; background: #fff; color: #12315c; font-family: sans-serif; text-align: center; font-size: 19px; line-height: 2.2; }
-    img { width: 140px; max-width: 60%; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ونس</title>
+<script>
+var APP = "https://iqm3m9eoepjhtg6hehwahe.streamlit.app/";
+if (location.search.indexOf("app=1") > -1 || navigator.standalone ||
+    matchMedia("(display-mode: standalone)").matches) location.replace(APP);
+</script>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="Wanas.png">
+<link rel="icon" href="Wanas.png">
+<style>
+body{margin:0;padding:16px;font-family:Tahoma,Arial,sans-serif;text-align:center;background:#f4f7fb}
+button{border:0;border-radius:12px;padding:12px 20px;font-size:18px;background:#e2e9f5;color:#14243a}
+img{width:200px;max-width:70%;border-radius:28px;margin:36px 0;display:block;margin-inline:auto}
+a{display:block;max-width:420px;margin:auto;background:#1f4e8c;color:#fff;font-size:30px;padding:22px;border-radius:18px;text-decoration:none}
+#hint{display:none;font-size:20px;line-height:1.8;margin-top:12px}
+</style>
 </head>
 <body>
-  <img src="Wanas.png" alt="ونس">
-  <h2>إزاي تحمّل ونس</h2>
-  <div id="steps"></div>
-  <script>
-    if (navigator.standalone || matchMedia('(display-mode: standalone)').matches) {
-      location.replace('https://iqm3m9eoepjhtg6hehwahe.streamlit.app/?embed=true');
-    }
-    var ua = navigator.userAgent;
-    var list = /Android/.test(ua) ? ['دوس ⋮ اللي فوق في المتصفح', 'اختار Add to Home screen']
-      : /iPhone|iPad/.test(ua) ? ['دوس علامة المشاركة ⬆️ اللي تحت في Safari', 'اختار Add to Home Screen', 'دوس Add']
-      : ['دوس ⋯ اللي فوق في المتصفح', 'اختار More tools وبعدين Apps', 'دوس Install this site as an app'];
-    if (/FBAN|FBAV|FB_IAB|Instagram/.test(ua)) {
-      list.unshift('دوس ⋯ اللي فوق، واختار Open in external browser');
-    }
-    document.getElementById('steps').innerHTML = list.map(function (s, i) { return (i + 1) + '. ' + s; }).join('<br>');
-  </script>
+<button id="add">📲 حمّل تطبيق ونس</button>
+<div id="hint"></div>
+<img src="Wanas.png" alt="ونس">
+<a href="https://iqm3m9eoepjhtg6hehwahe.streamlit.app/">كلّم ونس</a>
+<script>
+var saved = null;
+addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); saved = e; });
+document.getElementById("add").onclick = function () {
+  if (saved) { saved.prompt(); saved = null; return; }
+  var h = document.getElementById("hint");
+  var ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  h.innerHTML = (ios ? "اضغط زرار المشاركة ⬆️" : "اضغط التلات نقط ⋮") +
+    "<br>وبعدين «إضافة إلى الشاشة الرئيسية»<br>(آد تو هوم سكرين)";
+  h.style.display = "block";
+};
+</script>
 </body>
 </html>
