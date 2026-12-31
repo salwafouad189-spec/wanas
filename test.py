@@ -318,13 +318,33 @@ def set_owner_notes(notes):
 
 
 def is_valid_contact(value):
-    val = (value or "").strip()
-    if not val:
+    val = (value or "").strip().translate(str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789"))
+    if re.match(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$", val):
+        return True
+    if not re.match(r"^\+?[\d\s\-()]+$", val):
         return False
-    email_ok = bool(re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$", val))
     digits = re.sub(r"\D", "", val)
-    phone_ok = bool(re.match(r"^[\d\s+\-()]{8,20}$", val)) and 8 <= len(digits) <= 15
-    return email_ok or phone_ok
+    international = val.startswith("+") or digits.startswith("00")
+    if digits.startswith("00"):
+        digits = digits[2:]
+    if international and not digits.startswith("20"):
+        ok = 8 <= len(digits) <= 15
+    else:
+        if international:
+            digits = "0" + digits[2:]
+        ok = bool(re.match(r"^01[0125]\d{8}$", digits))
+    tail = digits[-8:]
+    return ok and len(set(tail)) > 2 and tail not in ("12345678", "87654321")
+
+
+def is_valid_name(value):
+    name = (value or "").strip()
+    if not re.match(r"^[A-Za-z\u0621-\u065F ]+$", name):
+        return False
+    letters = name.replace(" ", "")
+    if name in ("مي", "طه", "على", "علي", "مى") or name.lower() in ("mo", "ed", "om"):
+        return True
+    return len(letters) >= 3 and len(set(letters)) >= 2 and not re.search(r"(.)\1\1", letters)
 
 
 def build_first_greeting(visitor_name, lang="ar", returning_info=None):
@@ -712,7 +732,7 @@ if not st.session_state.is_owner and (
                         "needs_audio": True,
                     }]
                     st.rerun()
-                elif clean_name and is_valid_contact(clean_contact):
+                elif is_valid_name(clean_name) and is_valid_contact(clean_contact):
                     prev_info = get_returning_visitor_info(clean_contact)
                     st.session_state.returning_info = prev_info
                     st.session_state.visitor_name = (prev_info.get("name") if prev_info else None) or clean_name
@@ -746,7 +766,7 @@ if not st.session_state.is_owner and (
                     gate_container.empty()
                     st.rerun()
                 else:
-                    st.warning("اكتب اسمك ورقم موبايل صحيح أو بريد إلكتروني صحيح عشان نبدأ.")
+                    st.warning("اكتب اسمك الحقيقي ورقم موبايلك صح (١١ رقم) أو إيميلك. لو رقمك مش مصري ابدأه بعلامة + وكود البلد.")
 
         if st.session_state.gate_audio is None:
             audio_bytes, gate_err = generate_wanas_voice(gate_text, lang=st.session_state.lang)
