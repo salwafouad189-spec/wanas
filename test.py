@@ -694,6 +694,7 @@ with st.sidebar:
     st.session_state.voice_on_text = st.toggle("الرد الصوتي للرسائل النصية", value=st.session_state.voice_on_text)
     if st.session_state.is_owner:
         st.success("وضع المالك مفعل")
+        st.caption(f"صور العيلة الموجودة: {len(FAMILY_PHOTOS)} | {', '.join(FAMILY_PHOTOS)}")
         if st.button("خروج لوضع الزائر"):
             st.session_state.is_owner = False
             st.rerun()
@@ -806,10 +807,20 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
     st.session_state.messages.append({"role": "user", "content": display_text})
 
     last_bot = next((m["content"] for m in reversed(st.session_state.messages[:-1]) if m["role"] == "assistant"), "")
-    offered = st.session_state.photo_offer_pending or bool(re.search(r"تشوفي?\s.*(صورتي|صوري)", last_bot))
+    offered = st.session_state.photo_offer_pending or bool(re.search(r"صورتي|صوري", last_bot))
+    heard = user_text
+    if offered and user_audio_bytes and not heard:
+        try:
+            heard = _gemini_pool().submit(
+                client.models.generate_content,
+                model=MODELS[0],
+                contents=["اكتب الكلام اللي في التسجيل بس.", types.Part.from_bytes(data=user_audio_bytes, mime_type=audio_mime)],
+            ).result(timeout=15).text
+        except Exception:
+            heard = None
     show_photos = bool(FAMILY_PHOTOS) and user_file is None and (
-        wants_family_photos(user_text)
-        or (offered and says_yes(user_text))
+        wants_family_photos(heard)
+        or (offered and says_yes(heard))
     )
     st.session_state.photo_offer_pending = False
     if show_photos:
@@ -851,10 +862,15 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
             prompt,
             audio_bytes=user_audio_bytes,
             audio_mime=audio_mime,
-            extra_instruction="متعرضش على الزائر يشوف صورتك، التطبيق بيعمل ده لوحده. ممنوع تحط تاج IMAGE لأي صورة ليك أنت أو لعيلتك، وممنوع تقول إنك بعتها." + ("\nفيه ملف مرفق: لخصه في نقط بسيطة وواضحة، وممكن تطول عن أربع جمل." if file_bytes else ""),
+            extra_instruction="متعرضش على الزائر يشوف صورتك، التطبيق بيعمل ده لوحده. ممنوع تحط تاج IMAGE لأي صورة ليك أنت أو لعيلتك، وممنوع تقول إنك بعتها. إنت شخصية والتطبيق عنده صورك، فممنوع تقول إنك متقدرش تبعت صورتك." + ("\nفيه ملف مرفق: لخصه في نقط بسيطة وواضحة، وممكن تطول عن أربع جمل." if file_bytes else ""),
             file_bytes=file_bytes,
             file_mime=file_mime,
         )
+
+    rescue = bool(FAMILY_PHOTOS) and bool(re.search(r"صورتي|صوري", reply)) and bool(re.search(r"[أا]قدرش|مش هقدر|لا [أا]ستطيع", reply))
+    if rescue:
+        reply = "دي صوري وأنا صغير! إيه رأيك فيها؟"
+        st.session_state.family_photo_shown = True
 
     img_data = None
     match = re.search(r"\[IMAGE:\s*(.+?)\]", reply, re.IGNORECASE | re.DOTALL)
@@ -893,7 +909,7 @@ def handle_interaction(user_text=None, user_audio_bytes=None, audio_mime="audio/
         {
             "role": "assistant",
             "content": reply,
-            "family_image": None,
+            "family_image": FAMILY_PHOTOS if rescue else None,
             "image": img_data,
             "audio": None,
             "audio_err": None,
